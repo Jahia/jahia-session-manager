@@ -12,6 +12,12 @@
   <packaging>bundle</packaging>
   <name>Session manager</name>
   <description>Lists the HTTP sessions of the signed-in users of a Jahia server, and ends one session or all the sessions of a user.</description>
+  <scm>
+    <connection>scm:git:git@github.com:Jahia/jahia-session-manager.git</connection>
+    <developerConnection>scm:git:git@github.com:Jahia/jahia-session-manager.git</developerConnection>
+    <url>https://github.com/Jahia/jahia-session-manager</url>
+    <tag>HEAD</tag>
+  </scm>
   <properties>
     <yarn.arguments>build</yarn.arguments>
     <jahia-module-type>system</jahia-module-type>

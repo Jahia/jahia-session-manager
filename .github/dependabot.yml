@@ -1,0 +1,50 @@
+version: 2
+updates:
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      maven-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      # hazelcast-all has the provided scope: Jahia supplies Hazelcast at run time, in cluster
+      # mode only. The version follows the Hazelcast of Jahia 8.2.
+      - dependency-name: "com.hazelcast:hazelcast-all"
+      # The jahia-modules parent and the org.jahia.* artifacts define the target Jahia version.
+      # A person changes them, never Dependabot.
+      - dependency-name: "org.jahia.*"
+      # graphql-java and its annotations follow the versions that graphql-dxm-provider exports.
+      - dependency-name: "com.graphql-java:*"
+      - dependency-name: "io.github.graphql-java:*"
+      # A later OSGi specification raises the Import-Package floors above what Jahia 8.2 provides.
+      - dependency-name: "org.osgi:*"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      # Module Federation shared libraries: the major version must match the Jahia runtime.
+      - dependency-name: "@jahia/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@apollo/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-i18next"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "i18next"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "graphql"
+        update-types: ["version-update:semver-major"]
+      # ESLint 10 removes the eslintrc format that @jahia/eslint-config uses.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]

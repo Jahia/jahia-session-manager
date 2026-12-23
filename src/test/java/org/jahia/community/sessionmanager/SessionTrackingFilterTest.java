@@ -72,9 +72,9 @@ public class SessionTrackingFilterTest {
         InOrder order = inOrder(chain, manager);
         order.verify(chain).doFilter(request, response);
         order.verify(manager).recordRequest(eq(session), identity.capture(), client.capture());
-        assertThat(identity.getValue().getUserKey()).isEqualTo("/users/ab/cd/alice");
-        assertThat(identity.getValue().getUsername()).isEqualTo("alice");
-        assertThat(client.getValue().getSourceIp()).isEqualTo("192.0.2.10");
+        assertThat(identity.getValue().userKey()).isEqualTo("/users/ab/cd/alice");
+        assertThat(identity.getValue().username()).isEqualTo("alice");
+        assertThat(client.getValue().sourceIp()).isEqualTo("192.0.2.10");
     }
 
     @Test

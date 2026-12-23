@@ -38,13 +38,13 @@ public class LocalSessionRegistry {
         HttpSession held = holdSession ? session : null;
         purgeIfDue(now);
         return sessions.compute(id, (key, known) -> {
-            if (known != null && known.getRecord().getUserKey().equals(user.getUserKey())) {
+            if (known != null && known.getRecord().getUserKey().equals(user.userKey())) {
                 return known.seenAt(now, client, session.getMaxInactiveInterval(), held);
             }
-            SessionRecord sessionRecord = SessionRecord.builder().ref(SessionRefs.refOf(id)).userKey(user.getUserKey())
-                    .username(user.getUsername()).creationTime(session.getCreationTime()).lastAccessTime(now)
-                    .maxInactiveSeconds(session.getMaxInactiveInterval()).sourceIp(client.getSourceIp())
-                    .userAgent(client.getUserAgent()).node(node).build();
+            SessionRecord sessionRecord = SessionRecord.builder().ref(SessionRefs.refOf(id)).userKey(user.userKey())
+                    .username(user.username()).creationTime(session.getCreationTime()).lastAccessTime(now)
+                    .maxInactiveSeconds(session.getMaxInactiveInterval()).sourceIp(client.sourceIp())
+                    .userAgent(client.userAgent()).node(node).build();
             return new Tracked(id, held, sessionRecord, 0L);
         });
     }
@@ -118,7 +118,7 @@ public class LocalSessionRegistry {
         }
 
         Tracked seenAt(long now, ClientInfo client, int maxInactiveSeconds, HttpSession held) {
-            SessionRecord seen = sessionRecord.seenAt(now, client.getSourceIp(), client.getUserAgent(),
+            SessionRecord seen = sessionRecord.seenAt(now, client.sourceIp(), client.userAgent(),
                     maxInactiveSeconds);
             return new Tracked(id, held, seen, publishedAt);
         }

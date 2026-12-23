@@ -186,8 +186,8 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateSession(ref, ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.TERMINATED);
-        assertThat(result.getCount()).isEqualTo(1);
+        assertThat(result.status()).isEqualTo(Status.TERMINATED);
+        assertThat(result.count()).isEqualTo(1);
         assertThat(manager.listSessions()).isEmpty();
         assertThat(cluster.messages).containsExactly(ClusterChannel.END_SESSION + ref);
         Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
@@ -275,7 +275,7 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateSession(SessionRefs.refOf("id-1"), ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.FAILED);
+        assertThat(result.status()).isEqualTo(Status.FAILED);
         assertThat(manager.listSessions()).hasSize(1);
         assertThat(postedEvent(AuditPublisher.SESSION_TERMINATED)).containsEntry("outcome", "failure");
     }
@@ -287,7 +287,7 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateSession(ref, ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.REQUESTED);
+        assertThat(result.status()).isEqualTo(Status.REQUESTED);
         assertThat(cluster.messages).containsExactly(ClusterChannel.REQUEST_END_SESSION + ref + ":root");
         verify(ender, never()).end(any());
         Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
@@ -335,7 +335,7 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateSession(ref, ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.NOT_FOUND);
+        assertThat(result.status()).isEqualTo(Status.NOT_FOUND);
         assertThat(postedEvent(AuditPublisher.SESSION_TERMINATED)).containsEntry("outcome", "failure")
                 .containsEntry("sessionRef", ref).containsEntry("actor", "root");
     }
@@ -347,7 +347,7 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateSession(SessionRefs.refOf("remote"), ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.FAILED);
+        assertThat(result.status()).isEqualTo(Status.FAILED);
         assertThat(postedEvent(AuditPublisher.SESSION_TERMINATED)).containsEntry("outcome", "failure");
     }
 
@@ -358,7 +358,7 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateSession(SessionRefs.refOf("id-1"), ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.TERMINATED);
+        assertThat(result.status()).isEqualTo(Status.TERMINATED);
         assertThat(registry.size()).isZero();
         Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
         assertThat(event).containsEntry("outcome", "success");
@@ -373,7 +373,7 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateUserSessions(Fixtures.ALICE_KEY, ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.TERMINATED);
+        assertThat(result.status()).isEqualTo(Status.TERMINATED);
         assertThat(registry.size()).isZero();
         assertThat(postedEvent(AuditPublisher.USER_SESSIONS_TERMINATED).get("detail")).contains("could not be told");
     }
@@ -425,8 +425,8 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateUserSessions(Fixtures.ALICE_KEY, new Actor("jdoe", "root", "203.0.113.5"));
 
-        assertThat(result.getStatus()).isEqualTo(Status.TERMINATED);
-        assertThat(result.getCount()).isEqualTo(2);
+        assertThat(result.status()).isEqualTo(Status.TERMINATED);
+        assertThat(result.count()).isEqualTo(2);
         verify(invalidator).invalidateSessionsBefore(Fixtures.ALICE_KEY, NOW);
         assertThat(cluster.messages).containsExactly(ClusterChannel.END_USER_SESSIONS + NOW + ":" + Fixtures.ALICE_KEY);
         assertThat(manager.isRevoked("remote", 1_000L)).isTrue();
@@ -441,8 +441,8 @@ public class SessionManagerTest {
     public void makesJahiaRefuseTheSessionsOfAUserThatItCannotSee() {
         TerminationResult result = manager.terminateUserSessions(Fixtures.ALICE_KEY, ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.TERMINATED);
-        assertThat(result.getCount()).isZero();
+        assertThat(result.status()).isEqualTo(Status.TERMINATED);
+        assertThat(result.count()).isZero();
         verify(invalidator).invalidateSessionsBefore(Fixtures.ALICE_KEY, NOW);
     }
 
@@ -453,7 +453,7 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateUserSessions(Fixtures.ALICE_KEY, ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.PARTIAL);
+        assertThat(result.status()).isEqualTo(Status.PARTIAL);
         assertThat(registry.size()).isZero();
         Map<String, String> event = postedEvent(AuditPublisher.USER_SESSIONS_TERMINATED);
         assertThat(event).containsEntry("outcome", "failure");
@@ -464,13 +464,13 @@ public class SessionManagerTest {
     public void reportsAFailureWhenNothingCouldBeDoneForAUser() {
         when(invalidator.invalidateSessionsBefore(eq(Fixtures.ALICE_KEY), anyLong())).thenReturn(false);
 
-        assertThat(manager.terminateUserSessions(Fixtures.ALICE_KEY, ADMIN).getStatus()).isEqualTo(Status.FAILED);
+        assertThat(manager.terminateUserSessions(Fixtures.ALICE_KEY, ADMIN).status()).isEqualTo(Status.FAILED);
     }
 
     @Test
     public void reportsAnUnknownUser() {
-        assertThat(manager.terminateUserSessions("/users/nobody", ADMIN).getStatus()).isEqualTo(Status.NOT_FOUND);
-        assertThat(manager.terminateUserSessions(null, ADMIN).getStatus()).isEqualTo(Status.NOT_FOUND);
+        assertThat(manager.terminateUserSessions("/users/nobody", ADMIN).status()).isEqualTo(Status.NOT_FOUND);
+        assertThat(manager.terminateUserSessions(null, ADMIN).status()).isEqualTo(Status.NOT_FOUND);
         verify(invalidator, never()).invalidateSessionsBefore(any(), anyLong());
         verify(audit, org.mockito.Mockito.times(2)).post(eq(AuditPublisher.USER_SESSIONS_TERMINATED), any());
     }
@@ -482,8 +482,8 @@ public class SessionManagerTest {
                 .thenThrow(new IllegalStateException("repository down"));
         manager.recordRequest(session, Fixtures.ALICE, Fixtures.CLIENT);
 
-        assertThat(manager.terminateUserSessions("/users/broken", ADMIN).getStatus()).isEqualTo(Status.NOT_FOUND);
-        assertThat(manager.terminateUserSessions(Fixtures.ALICE_KEY, ADMIN).getStatus()).isEqualTo(Status.PARTIAL);
+        assertThat(manager.terminateUserSessions("/users/broken", ADMIN).status()).isEqualTo(Status.NOT_FOUND);
+        assertThat(manager.terminateUserSessions(Fixtures.ALICE_KEY, ADMIN).status()).isEqualTo(Status.PARTIAL);
     }
 
     @Test
@@ -493,7 +493,7 @@ public class SessionManagerTest {
 
         TerminationResult result = manager.terminateUserSessions(Fixtures.ALICE_KEY, ADMIN);
 
-        assertThat(result.getStatus()).isEqualTo(Status.FAILED);
+        assertThat(result.status()).isEqualTo(Status.FAILED);
         assertThat(manager.isRevoked("id-1", CREATED)).isTrue();
         assertThat(postedEvent(AuditPublisher.USER_SESSIONS_TERMINATED)).containsEntry("outcome", "failure");
     }

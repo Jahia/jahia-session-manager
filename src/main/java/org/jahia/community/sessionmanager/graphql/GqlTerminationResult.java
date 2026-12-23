@@ -22,13 +22,13 @@ public class GqlTerminationResult {
     @GraphQLDescription("TERMINATED, REQUESTED (sent to another cluster node), PARTIAL (the sessions that the module knows are ended, "
             + "but the user could not be marked), NOT_FOUND or FAILED")
     public String getStatus() {
-        return result.getStatus().name();
+        return result.status().name();
     }
 
     @GraphQLField
     @GraphQLNonNull
     @GraphQLDescription("The number of sessions that the server knew for this request")
     public int getCount() {
-        return result.getCount();
+        return result.count();
     }
 }

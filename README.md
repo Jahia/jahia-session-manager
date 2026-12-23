@@ -15,9 +15,9 @@ The module supports these controls of ISO/IEC 27001:2022, Annex A: 5.15 (access 
 The version is `1.0.0-SNAPSHOT`. It is not ready for a production server.
 
 - The unit tests of the Java code and of the administration page pass.
-- A smoke test of the GraphQL API passed on a standalone Jahia 8.2 snapshot, without the
-  `distributed-sessions` module.
-- The module was not yet tested on a cluster, or with the `distributed-sessions` module.
+- A test of the GraphQL API passed on a Jahia 8.2 snapshot: on a standalone server, and on a
+  cluster of one processing node and one browsing node.
+- The module was not yet tested with the `distributed-sessions` module.
 - The administration page was not yet tested in a browser.
 - The module had one automated security review of its code, and no external audit.
 - The module is a community module, so it has no Jahia module signature.
@@ -173,6 +173,8 @@ two things:
 
 - a shared map of the sessions, so that the page of one node lists the sessions of every node,
 - a topic that carries the request to end a session to the node that holds it.
+
+The page shows each node by its cluster identifier, the value of `cluster.node.serverId`.
 
 A node publishes a session when the session starts, and then once each minute while the session is
 active. The last activity of a session of another node can therefore be one minute late.

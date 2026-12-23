@@ -41,10 +41,11 @@ final class HazelcastClusterChannel implements ClusterChannel {
     }
 
     @Override
-    public void publish(SessionRecord record) {
-        int ttl = record.getMaxInactiveSeconds() > 0 ? record.getMaxInactiveSeconds() : DEFAULT_TTL_SECONDS;
+    public void publish(SessionRecord sessionRecord) {
+        int maxInactive = sessionRecord.getMaxInactiveSeconds();
+        int ttl = maxInactive > 0 ? maxInactive : DEFAULT_TTL_SECONDS;
         // Asynchronous: this call runs on a request thread, and a cluster fault must not hold it.
-        sessions.setAsync(record.getRef(), record.encode(), ttl, TimeUnit.SECONDS);
+        sessions.setAsync(sessionRecord.getRef(), sessionRecord.encode(), ttl, TimeUnit.SECONDS);
     }
 
     @Override

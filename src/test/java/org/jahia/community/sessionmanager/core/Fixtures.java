@@ -24,7 +24,7 @@ public final class Fixtures {
         return session;
     }
 
-    public static SessionRecord record(String sessionId, UserIdentity user, String node, long lastAccess) {
+    public static SessionRecord newRecord(String sessionId, UserIdentity user, String node, long lastAccess) {
         return SessionRecord.builder().ref(SessionRefs.refOf(sessionId)).userKey(user.getUserKey())
                 .username(user.getUsername()).creationTime(1_000L).lastAccessTime(lastAccess).maxInactiveSeconds(1800)
                 .sourceIp("192.0.2.10").userAgent("agent").node(node).build();

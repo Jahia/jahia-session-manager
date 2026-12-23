@@ -54,9 +54,9 @@ public class SessionManagerTest {
         }
 
         @Override
-        public void publish(SessionRecord record) {
+        public void publish(SessionRecord sessionRecord) {
             failWhenBroken();
-            shared.put(record.getRef(), record);
+            shared.put(sessionRecord.getRef(), sessionRecord);
         }
 
         @Override
@@ -144,8 +144,8 @@ public class SessionManagerTest {
     @Test
     public void listsTheSessionsOfEveryNodeTheMostRecentlyUsedFirst() {
         manager.recordRequest(session, Fixtures.ALICE, Fixtures.CLIENT);
-        cluster.publish(Fixtures.record("remote-old", Fixtures.BOB, "node-b", NOW - 60_000L));
-        cluster.publish(Fixtures.record("remote-new", Fixtures.BOB, "node-b", NOW + 1_000L));
+        cluster.publish(Fixtures.newRecord("remote-old", Fixtures.BOB, "node-b", NOW - 60_000L));
+        cluster.publish(Fixtures.newRecord("remote-new", Fixtures.BOB, "node-b", NOW + 1_000L));
 
         assertThat(manager.listSessions()).extracting(SessionRecord::getRef).containsExactly(
                 SessionRefs.refOf("remote-new"), SessionRefs.refOf("id-1"), SessionRefs.refOf("remote-old"));
@@ -158,12 +158,12 @@ public class SessionManagerTest {
         manager.recordRequest(session, Fixtures.ALICE, Fixtures.CLIENT);
 
         assertThat(manager.listSessions()).singleElement()
-                .satisfies(record -> assertThat(record.getLastAccessTime()).isEqualTo(NOW + 30_000L));
+                .satisfies(sessionRecord -> assertThat(sessionRecord.getLastAccessTime()).isEqualTo(NOW + 30_000L));
     }
 
     @Test
     public void leavesOutASharedSessionThatPassedItsTimeout() {
-        cluster.publish(Fixtures.record("stale", Fixtures.BOB, "node-b", NOW - 1_800_001L));
+        cluster.publish(Fixtures.newRecord("stale", Fixtures.BOB, "node-b", NOW - 1_800_001L));
 
         assertThat(manager.listSessions()).isEmpty();
     }
@@ -250,7 +250,7 @@ public class SessionManagerTest {
 
     @Test
     public void refusesASessionOfAnotherNodeAsSoonAsItAsksTheCluster() {
-        cluster.publish(Fixtures.record("remote", Fixtures.BOB, "node-b", NOW));
+        cluster.publish(Fixtures.newRecord("remote", Fixtures.BOB, "node-b", NOW));
 
         manager.terminateSession(SessionRefs.refOf("remote"), ADMIN);
 
@@ -282,7 +282,7 @@ public class SessionManagerTest {
 
     @Test
     public void asksTheClusterToEndASessionOfAnotherNode() {
-        cluster.publish(Fixtures.record("remote", Fixtures.BOB, "node-b", NOW));
+        cluster.publish(Fixtures.newRecord("remote", Fixtures.BOB, "node-b", NOW));
         String ref = SessionRefs.refOf("remote");
 
         TerminationResult result = manager.terminateSession(ref, ADMIN);
@@ -342,7 +342,7 @@ public class SessionManagerTest {
 
     @Test
     public void reportsAFailureWhenTheRequestCannotReachTheCluster() {
-        cluster.publish(Fixtures.record("remote", Fixtures.BOB, "node-b", NOW));
+        cluster.publish(Fixtures.newRecord("remote", Fixtures.BOB, "node-b", NOW));
         cluster.deaf = true;
 
         TerminationResult result = manager.terminateSession(SessionRefs.refOf("remote"), ADMIN);
@@ -406,7 +406,8 @@ public class SessionManagerTest {
     @Test
     public void showsTheNewestRecordOfASessionThatTwoNodesServed() {
         manager.recordRequest(session, Fixtures.ALICE, Fixtures.CLIENT);
-        cluster.shared.put(SessionRefs.refOf("id-1"), Fixtures.record("id-1", Fixtures.ALICE, "node-b", NOW + 30_000L));
+        cluster.shared.put(SessionRefs.refOf("id-1"),
+                Fixtures.newRecord("id-1", Fixtures.ALICE, "node-b", NOW + 30_000L));
 
         assertThat(manager.listSessions()).singleElement().extracting(SessionRecord::getNode).isEqualTo("node-b");
     }
@@ -420,7 +421,7 @@ public class SessionManagerTest {
     public void endsAllTheSessionsOfAUserOnEveryNode() {
         manager.recordRequest(session, Fixtures.ALICE, Fixtures.CLIENT);
         manager.recordRequest(Fixtures.session("id-2", NOW, 1800), Fixtures.BOB, Fixtures.CLIENT);
-        cluster.publish(Fixtures.record("remote", Fixtures.ALICE, "node-b", NOW));
+        cluster.publish(Fixtures.newRecord("remote", Fixtures.ALICE, "node-b", NOW));
 
         TerminationResult result = manager.terminateUserSessions(Fixtures.ALICE_KEY, new Actor("jdoe", "root", "203.0.113.5"));
 

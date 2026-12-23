@@ -35,7 +35,7 @@ public class ClusterChannelTrackerTest {
         assertThat(channel.isClusterWide()).isFalse();
         assertThat(channel.records()).isEmpty();
         assertThatCode(() -> {
-            channel.publish(Fixtures.record("id-1", Fixtures.ALICE, "node-a", 1L));
+            channel.publish(Fixtures.newRecord("id-1", Fixtures.ALICE, "node-a", 1L));
             channel.retract("ref");
             channel.broadcast("S:ref");
             channel.close();

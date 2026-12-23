@@ -29,7 +29,7 @@ public class HazelcastClusterChannelTest {
     private final IMap<String, String> map = mock(IMap.class);
     private final ITopic<String> topic = mock(ITopic.class);
     private final List<String> received = new ArrayList<>();
-    private final SessionRecord record = Fixtures.record("id-1", Fixtures.ALICE, "node-a", 5_000L);
+    private final SessionRecord sessionRecord = Fixtures.newRecord("id-1", Fixtures.ALICE, "node-a", 5_000L);
     private ClusterChannel channel;
 
     @Before
@@ -42,15 +42,15 @@ public class HazelcastClusterChannelTest {
 
     @Test
     public void sharesASessionAsTextForTheTimeOfItsTimeout() {
-        channel.publish(record);
+        channel.publish(sessionRecord);
 
-        verify(map).setAsync(record.getRef(), record.encode(), 1800L, TimeUnit.SECONDS);
+        verify(map).setAsync(sessionRecord.getRef(), sessionRecord.encode(), 1800L, TimeUnit.SECONDS);
         assertThat(channel.isClusterWide()).isTrue();
     }
 
     @Test
     public void sharesASessionWithoutATimeoutForOneDay() {
-        channel.publish(record.seenAt(5_000L, "", "", -1));
+        channel.publish(sessionRecord.seenAt(5_000L, "", "", -1));
 
         verify(map).setAsync(any(), any(), org.mockito.ArgumentMatchers.eq(86_400L),
                 org.mockito.ArgumentMatchers.eq(TimeUnit.SECONDS));
@@ -58,17 +58,17 @@ public class HazelcastClusterChannelTest {
 
     @Test
     public void removesASessionFromTheSharedList() {
-        channel.retract(record.getRef());
+        channel.retract(sessionRecord.getRef());
 
-        verify(map).removeAsync(record.getRef());
+        verify(map).removeAsync(sessionRecord.getRef());
     }
 
     @Test
     public void readsTheSharedSessionsAndSkipsWhatItCannotRead() {
-        when(map.values()).thenReturn(Arrays.asList(record.encode(), "garbage"));
+        when(map.values()).thenReturn(Arrays.asList(sessionRecord.encode(), "garbage"));
 
         assertThat(channel.records()).singleElement()
-                .satisfies(read -> assertThat(read.getRef()).isEqualTo(record.getRef()));
+                .satisfies(read -> assertThat(read.getRef()).isEqualTo(sessionRecord.getRef()));
     }
 
     @Test

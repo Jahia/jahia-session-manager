@@ -28,8 +28,9 @@ public class SessionManagerQuery {
         String currentRef = GraphQLSupport.currentRef(GraphQLSupport.request(environment));
         String filter = user == null ? "" : user.trim().toLowerCase(Locale.ROOT);
         return GraphQLSupport.manager().listSessions().stream()
-                .filter(record -> filter.isEmpty() || record.getUsername().toLowerCase(Locale.ROOT).contains(filter))
-                .map(record -> new GqlSession(record, record.getRef().equals(currentRef)))
+                .filter(sessionRecord -> filter.isEmpty()
+                        || sessionRecord.getUsername().toLowerCase(Locale.ROOT).contains(filter))
+                .map(sessionRecord -> new GqlSession(sessionRecord, sessionRecord.getRef().equals(currentRef)))
                 .collect(Collectors.toList());
     }
 

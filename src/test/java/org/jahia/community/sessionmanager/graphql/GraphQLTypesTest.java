@@ -19,7 +19,7 @@ public class GraphQLTypesTest {
 
     @Test
     public void aSessionShowsItsRefAndIsoTimesAndNoSessionId() {
-        GqlSession session = new GqlSession(Fixtures.record("id-1", Fixtures.ALICE, "node-a", 5_000L), true);
+        GqlSession session = new GqlSession(Fixtures.newRecord("id-1", Fixtures.ALICE, "node-a", 5_000L), true);
 
         assertThat(session.getRef()).isEqualTo(SessionRefs.refOf("id-1"));
         assertThat(session.getUserKey()).isEqualTo(Fixtures.ALICE_KEY);

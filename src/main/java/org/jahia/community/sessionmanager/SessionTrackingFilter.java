@@ -68,7 +68,7 @@ public class SessionTrackingFilter extends AbstractServletFilter {
             chain.doFilter(request, response);
         } finally {
             if (request instanceof HttpServletRequest) {
-                record((HttpServletRequest) request);
+                recordRequest((HttpServletRequest) request);
             }
         }
     }
@@ -93,7 +93,7 @@ public class SessionTrackingFilter extends AbstractServletFilter {
         }
     }
 
-    private void record(HttpServletRequest request) {
+    private void recordRequest(HttpServletRequest request) {
         try {
             HttpSession session = request.getSession(false);
             if (session == null) {

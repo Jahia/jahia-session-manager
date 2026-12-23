@@ -91,7 +91,7 @@ public class SessionManager {
 
     /** Called when the servlet container ends a session, for any reason. */
     public void sessionEnded(String sessionId) {
-        registry.forget(sessionId).ifPresent(record -> retract(record.getRef()));
+        registry.forget(sessionId).ifPresent(sessionRecord -> retract(sessionRecord.getRef()));
     }
 
     /** The sessions of every node the module can see, the most recently used first. */
@@ -100,10 +100,10 @@ public class SessionManager {
         Map<String, SessionRecord> byRef = new LinkedHashMap<>();
         List<SessionRecord> all = new ArrayList<>(clusterRecords());
         all.addAll(registry.list(now));
-        for (SessionRecord record : all) {
-            if (!record.isExpiredAt(now)) {
+        for (SessionRecord sessionRecord : all) {
+            if (!sessionRecord.isExpiredAt(now)) {
                 // Two nodes can serve one session: the node that served it last knows it best.
-                byRef.merge(record.getRef(), record,
+                byRef.merge(sessionRecord.getRef(), sessionRecord,
                         (known, other) -> other.getLastAccessTime() >= known.getLastAccessTime() ? other : known);
             }
         }
@@ -120,8 +120,8 @@ public class SessionManager {
         if (local.isPresent()) {
             return endOwnSession(local.get(), actor);
         }
-        Optional<SessionRecord> remote = clusterRecords().stream().filter(record -> record.getRef().equals(ref))
-                .findFirst();
+        Optional<SessionRecord> remote = clusterRecords().stream()
+                .filter(sessionRecord -> sessionRecord.getRef().equals(ref)).findFirst();
         if (remote.isPresent()) {
             return requestEndOnOtherNode(remote.get(), actor);
         }
@@ -145,9 +145,9 @@ public class SessionManager {
         }
         long now = clock.getAsLong();
         String key = user.getUserKey();
-        List<SessionRecord> known = listSessions().stream().filter(record -> record.getUserKey().equals(key))
-                .collect(Collectors.toList());
-        known.forEach(record -> revoked.revoke(record.getRef(), now));
+        List<SessionRecord> known = listSessions().stream()
+                .filter(sessionRecord -> sessionRecord.getUserKey().equals(key)).collect(Collectors.toList());
+        known.forEach(sessionRecord -> revoked.revoke(sessionRecord.getRef(), now));
         boolean marked = markUser(key, now);
         boolean told = broadcast(ClusterChannel.END_USER_SESSIONS + now + ClusterChannel.SEPARATOR + key);
         boolean allEnded = endLocalSessionsOf(key, now);
@@ -192,11 +192,11 @@ public class SessionManager {
     }
 
     private TerminationResult endOwnSession(Tracked tracked, Actor actor) {
-        SessionRecord record = tracked.getRecord();
+        SessionRecord sessionRecord = tracked.getRecord();
         // Refuse the session first: this node then refuses it even if the session cannot be removed.
-        revoked.revoke(record.getRef(), clock.getAsLong());
+        revoked.revoke(sessionRecord.getRef(), clock.getAsLong());
         // Another node can serve the same session: it must refuse it too.
-        boolean told = broadcast(ClusterChannel.END_SESSION + record.getRef());
+        boolean told = broadcast(ClusterChannel.END_SESSION + sessionRecord.getRef());
         boolean ended = endLocal(tracked);
         String detail = null;
         if (!ended) {
@@ -204,17 +204,17 @@ public class SessionManager {
         } else if (!told) {
             detail = "the other cluster nodes could not be told";
         }
-        auditSession(actor.getName(), actor, record, ended, detail);
+        auditSession(actor.getName(), actor, sessionRecord, ended, detail);
         return new TerminationResult(ended ? Status.TERMINATED : Status.FAILED, 1);
     }
 
-    private TerminationResult requestEndOnOtherNode(SessionRecord record, Actor actor) {
-        revoked.revoke(record.getRef(), clock.getAsLong());
-        boolean sent = broadcast(ClusterChannel.REQUEST_END_SESSION + record.getRef() + ClusterChannel.SEPARATOR
+    private TerminationResult requestEndOnOtherNode(SessionRecord sessionRecord, Actor actor) {
+        revoked.revoke(sessionRecord.getRef(), clock.getAsLong());
+        boolean sent = broadcast(ClusterChannel.REQUEST_END_SESSION + sessionRecord.getRef() + ClusterChannel.SEPARATOR
                 + actor.getName());
-        auditSession(actor.getName(), actor, record, sent, sent
-                ? "request sent to node " + record.getNode() + ", which posts the result"
-                : "the request could not be sent to node " + record.getNode());
+        auditSession(actor.getName(), actor, sessionRecord, sent, sent
+                ? "request sent to node " + sessionRecord.getNode() + ", which posts the result"
+                : "the request could not be sent to node " + sessionRecord.getNode());
         return new TerminationResult(sent ? Status.REQUESTED : Status.FAILED, 1);
     }
 
@@ -329,9 +329,9 @@ public class SessionManager {
         }
     }
 
-    private void publish(SessionRecord record) {
+    private void publish(SessionRecord sessionRecord) {
         try {
-            channel.get().publish(record);
+            channel.get().publish(sessionRecord);
         } catch (RuntimeException e) {
             LOGGER.debug("Cannot publish a session to the cluster: {}", e.getClass().getName());
         }
@@ -365,11 +365,12 @@ public class SessionManager {
         }
     }
 
-    private void auditSession(String actorName, Actor actor, SessionRecord record, boolean ended, String detail) {
+    private void auditSession(String actorName, Actor actor, SessionRecord sessionRecord, boolean ended,
+                              String detail) {
         Map<String, String> event = baseEvent(actorName, actor);
-        event.put("target", record.getUsername());
-        event.put("path", record.getUserKey());
-        event.put("sessionRef", record.getRef());
+        event.put("target", sessionRecord.getUsername());
+        event.put("path", sessionRecord.getUserKey());
+        event.put("sessionRef", sessionRecord.getRef());
         event.put("outcome", ended ? OUTCOME_SUCCESS : OUTCOME_FAILURE);
         event.put("detail", detail);
         audit.post(AuditPublisher.SESSION_TERMINATED, event);

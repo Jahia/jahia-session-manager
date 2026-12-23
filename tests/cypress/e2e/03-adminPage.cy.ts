@@ -77,7 +77,7 @@ describe('Session manager: administration page', () => {
         cy.get('#sm-filter').clear();
         cy.get('#sm-filter').type(USER);
         cy.get('tbody tr').should('have.length', 1);
-        cy.contains('[role="status"]', '1 session shown').should('exist');
+        cy.contains('output', '1 session shown').should('exist');
     });
 
     it('ends a session only after a confirmation', () => {

@@ -1,11 +1,12 @@
 import React, {useMemo, useState} from 'react';
+import PropTypes from 'prop-types';
 import {useMutation, useQuery} from '@apollo/client';
 import {useTranslation} from 'react-i18next';
 import styles from './SessionManager.module.scss';
 import {GET_SESSIONS, TERMINATE_SESSION, TERMINATE_USER_SESSIONS} from './SessionManager.gql';
 import {ConfirmDialog} from './ConfirmDialog';
 import {SessionTable} from './SessionTable';
-import {countByUser, filterSessions, resultMessageKey} from './helpers';
+import {countByUser, errorMessage, filterSessions, resultMessageKey} from './helpers';
 
 const NAMESPACE = 'jahia-session-manager';
 
@@ -25,6 +26,23 @@ const ResultMessage = ({result}) => {
             {result.isError ? t('result.errorPrefix') : t('result.successPrefix')} {result.text}
         </p>
     );
+};
+
+ResultMessage.propTypes = {
+    result: PropTypes.shape({
+        isError: PropTypes.bool.isRequired,
+        text: PropTypes.string.isRequired
+    })
+};
+
+/** The question of the dialog: for one session, or for all the sessions of a user. */
+const dialogMessage = (pending, t) => {
+    if (!pending) {
+        return '';
+    }
+
+    const key = pending.type === 'user' ? 'dialog.messageUser' : 'dialog.messageSession';
+    return t(key, {user: pending.session.username, address: pending.session.sourceIp});
 };
 
 export const SessionManager = () => {
@@ -55,14 +73,16 @@ export const SessionManager = () => {
                 isError: !['TERMINATED', 'REQUESTED'].includes(outcome?.status),
                 text: t(resultMessageKey(outcome?.status), {user: action.session.username})
             });
-        } catch (_) {
+        } catch (error) {
+            console.error('Session manager: the request to end sessions failed:', errorMessage(error));
             setResult({isError: true, text: t('result.failed', {user: action.session.username})});
         }
 
         try {
             await refetch();
-        } catch (_) {
+        } catch (error) {
             // The query shows its own error. It fails when the action ended the session of this page.
+            console.error('Session manager: the session list could not be read again:', errorMessage(error));
         }
     };
 
@@ -96,9 +116,9 @@ export const SessionManager = () => {
             </div>
 
             {/* Always in the page, so that a screen reader announces each change. */}
-            <p aria-live="polite" className={styles.count} role="status">
+            <output aria-live="polite" className={styles.count}>
                 {loading ? t('label.loading') : t('label.count', {count: visible.length, total: sessions.length})}
-            </p>
+            </output>
             <ResultMessage result={result}/>
 
             {error && <p className={`${styles.result} ${styles.resultError}`}>{t('label.loadError')}</p>}
@@ -118,10 +138,7 @@ export const SessionManager = () => {
             <ConfirmDialog
                 confirmLabel={pending?.type === 'user' ? t('dialog.confirmUser') : t('dialog.confirmSession')}
                 isOpen={Boolean(pending)}
-                message={pending ? t(pending.type === 'user' ? 'dialog.messageUser' : 'dialog.messageSession', {
-                    user: pending.session.username,
-                    address: pending.session.sourceIp
-                }) : ''}
+                message={dialogMessage(pending, t)}
                 title={t('dialog.title')}
                 warning={includesCurrent ? t('dialog.currentWarning') : null}
                 onCancel={() => setPending(null)}

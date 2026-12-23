@@ -2,7 +2,7 @@ import React from 'react';
 import {registry} from '@jahia/ui-extender';
 import {SessionManager} from './SessionManager';
 
-export default () => {
+export default function register() {
     registry.add('adminRoute', 'sessionManager', {
         targets: ['administration-server-usersAndRoles:99'],
         requiredPermission: 'sessionManagerAdmin',
@@ -10,4 +10,4 @@ export default () => {
         isSelectable: true,
         render: () => <SessionManager/>
     });
-};
+}

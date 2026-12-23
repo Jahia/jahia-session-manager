@@ -53,6 +53,10 @@ beforeEach(() => {
     mockQuery();
 });
 
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
 const rowOf = address => screen.getByText(address).closest('tr');
 
 describe('SessionManager', () => {
@@ -161,6 +165,7 @@ describe('SessionManager', () => {
     });
 
     test('reports a request that the server refused as an error', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
         terminateSession.mockRejectedValue(new Error('Permission denied'));
         render(<SessionManager/>);
         fireEvent.click(within(rowOf('192.0.2.10')).getByText('action.endSession'));
@@ -168,6 +173,8 @@ describe('SessionManager', () => {
 
         await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('result.errorPrefix result.failed'));
         expect(refetch).toHaveBeenCalled();
+        expect(consoleError).toHaveBeenCalledTimes(1);
+        expect(consoleError).toHaveBeenCalledWith(expect.any(String), 'Permission denied');
     });
 
     test('reports a partial end of the sessions of a user as an error', async () => {
@@ -180,12 +187,15 @@ describe('SessionManager', () => {
     });
 
     test('keeps the result when the list cannot be read again', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
         refetch.mockRejectedValue(new Error('401'));
         render(<SessionManager/>);
         fireEvent.click(within(rowOf('203.0.113.5')).getByText('action.endSession'));
         fireEvent.click(screen.getByText('dialog.confirmSession'));
 
-        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('result.successPrefix result.terminated'));
+        await waitFor(() => expect(consoleError).toHaveBeenCalledWith(expect.any(String), '401'));
+        expect(consoleError).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('alert')).toHaveTextContent('result.successPrefix result.terminated');
     });
 
     test('says that a session of another node was requested', async () => {

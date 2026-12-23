@@ -1,4 +1,5 @@
 import React from 'react';
+import PropTypes from 'prop-types';
 import {useTranslation} from 'react-i18next';
 import styles from './SessionManager.module.scss';
 import {formatDateTime, summarizeUserAgent} from './helpers';
@@ -65,6 +66,24 @@ export const SessionTable = ({sessions, userCounts, isBusy, onEndSession, onEndU
             </table>
         </div>
     );
+};
+
+SessionTable.propTypes = {
+    sessions: PropTypes.arrayOf(PropTypes.shape({
+        ref: PropTypes.string.isRequired,
+        userKey: PropTypes.string.isRequired,
+        username: PropTypes.string.isRequired,
+        creationTime: PropTypes.string.isRequired,
+        lastAccessTime: PropTypes.string.isRequired,
+        sourceIp: PropTypes.string.isRequired,
+        userAgent: PropTypes.string.isRequired,
+        node: PropTypes.string.isRequired,
+        current: PropTypes.bool.isRequired
+    })).isRequired,
+    userCounts: PropTypes.objectOf(PropTypes.number).isRequired,
+    isBusy: PropTypes.bool.isRequired,
+    onEndSession: PropTypes.func.isRequired,
+    onEndUserSessions: PropTypes.func.isRequired
 };
 
 export default SessionTable;

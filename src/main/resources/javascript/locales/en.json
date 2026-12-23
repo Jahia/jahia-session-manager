@@ -7,6 +7,8 @@
     "loading": "Loading the sessions.",
     "loadError": "Error: the server did not return the sessions.",
     "empty": "No session matches.",
+    "count": "{{count}} session shown, of {{total}}.",
+    "count_plural": "{{count}} sessions shown, of {{total}}.",
     "count_one": "{{count}} session shown, of {{total}}.",
     "count_other": "{{count}} sessions shown, of {{total}}."
   },
@@ -32,6 +34,8 @@
     "refresh": "Refresh",
     "endSession": "End session",
     "endSessionOf": "End the session of {{user}} from {{address}}",
+    "endAllSessions": "End all sessions of the user ({{count}})",
+    "endAllSessions_plural": "End all sessions of the user ({{count}})",
     "endAllSessions_one": "End all sessions of the user ({{count}})",
     "endAllSessions_other": "End all sessions of the user ({{count}})",
     "endAllSessionsOf": "End all the sessions of {{user}}"

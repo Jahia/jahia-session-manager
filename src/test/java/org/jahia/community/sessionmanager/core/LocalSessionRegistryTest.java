@@ -1,0 +1,89 @@
+package org.jahia.community.sessionmanager.core;
+
+import org.jahia.community.sessionmanager.core.LocalSessionRegistry.Tracked;
+import org.junit.Test;
+
+import javax.servlet.http.HttpSession;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+public class LocalSessionRegistryTest {
+
+    private final LocalSessionRegistry registry = new LocalSessionRegistry("node-a");
+    private final HttpSession session = Fixtures.session("id-1", 1_000L, 1800);
+
+    @Test
+    public void recordsTheFirstRequestOfASession() {
+        SessionRecord record = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L).getRecord();
+
+        assertThat(record.getRef()).isEqualTo(SessionRefs.refOf("id-1"));
+        assertThat(record.getUserKey()).isEqualTo(Fixtures.ALICE_KEY);
+        assertThat(record.getUsername()).isEqualTo("alice");
+        assertThat(record.getCreationTime()).isEqualTo(1_000L);
+        assertThat(record.getLastAccessTime()).isEqualTo(2_000L);
+        assertThat(record.getSourceIp()).isEqualTo("192.0.2.10");
+        assertThat(record.getNode()).isEqualTo("node-a");
+    }
+
+    @Test
+    public void updatesTheLastAccessAndTheClientAtEachRequest() {
+        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+
+        SessionRecord record = registry.track(session, Fixtures.ALICE, new ClientInfo("198.51.100.7", "other"), 3_000L)
+                .getRecord();
+
+        assertThat(registry.size()).isEqualTo(1);
+        assertThat(record.getLastAccessTime()).isEqualTo(3_000L);
+        assertThat(record.getSourceIp()).isEqualTo("198.51.100.7");
+    }
+
+    @Test
+    public void startsANewRecordWhenTheUserOfTheSessionChanges() {
+        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+
+        SessionRecord record = registry.track(session, Fixtures.BOB, Fixtures.CLIENT, 3_000L).getRecord();
+
+        assertThat(registry.size()).isEqualTo(1);
+        assertThat(record.getUsername()).isEqualTo("bob");
+    }
+
+    @Test
+    public void forgetsASessionThatEnded() {
+        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+
+        assertThat(registry.forget("id-1")).isPresent();
+        assertThat(registry.forget("id-1")).isEmpty();
+        assertThat(registry.list(2_000L)).isEmpty();
+    }
+
+    @Test
+    public void dropsTheSessionsThatPassedTheirTimeoutWhenItLists() {
+        registry.track(Fixtures.session("short", 1_000L, 10), Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+        registry.track(Fixtures.session("long", 1_000L, 1800), Fixtures.BOB, Fixtures.CLIENT, 2_000L);
+
+        assertThat(registry.list(2_000L + 11_000L)).extracting(SessionRecord::getUsername).containsExactly("bob");
+        assertThat(registry.size()).isEqualTo(1);
+    }
+
+    @Test
+    public void findsASessionByItsRefAndTheSessionsOfAUser() {
+        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+        registry.track(Fixtures.session("id-2", 1_000L, 1800), Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+        registry.track(Fixtures.session("id-3", 1_000L, 1800), Fixtures.BOB, Fixtures.CLIENT, 2_000L);
+
+        assertThat(registry.findByRef(SessionRefs.refOf("id-2"))).map(Tracked::getId).contains("id-2");
+        assertThat(registry.findByRef(SessionRefs.refOf("unknown"))).isEmpty();
+        assertThat(registry.findByUser(Fixtures.ALICE_KEY)).hasSize(2);
+        assertThat(registry.findByUser("/users/nobody")).isEmpty();
+    }
+
+    @Test
+    public void keepsTheTimeOfTheLastPublication() {
+        Tracked tracked = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+        assertThat(tracked.getPublishedAt()).isZero();
+
+        registry.markPublished(tracked, 2_500L);
+
+        assertThat(registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 3_000L).getPublishedAt()).isEqualTo(2_500L);
+    }
+}

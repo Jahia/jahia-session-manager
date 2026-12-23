@@ -21,7 +21,6 @@
     <!-- Jahia exports Hazelcast in cluster mode only. The import is optional so that the module
          also starts on a standalone server: see ClusterChannelFactory. -->
     <import-package>com.hazelcast.core;resolution:=optional</import-package>
-    <maven.compiler.release>17</maven.compiler.release>
     <sonar.projectKey>org.jahia.community:jahia-session-manager</sonar.projectKey>
     <sonar.sources>pom.xml,src/javascript,src/main</sonar.sources>
     <sonar.tests>src/test</sonar.tests>
@@ -124,6 +123,14 @@
             </configuration>
           </execution>
         </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <!-- Jahia 8.2 runs on Java 17. The jahia-modules parent sets Java 11 in this plugin. -->
+        <configuration>
+          <release>17</release>
+        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

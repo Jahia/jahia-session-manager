@@ -15,8 +15,11 @@ The module supports these controls of ISO/IEC 27001:2022, Annex A: 5.15 (access 
 The version is `1.0.0-SNAPSHOT`. It is not ready for a production server.
 
 - The unit tests of the Java code and of the administration page pass.
-- The module was not yet tested on a running Jahia, standalone or cluster.
-- The module had no security audit.
+- A smoke test of the GraphQL API passed on a standalone Jahia 8.2 snapshot, without the
+  `distributed-sessions` module.
+- The module was not yet tested on a cluster, or with the `distributed-sessions` module.
+- The administration page was not yet tested in a browser.
+- The module had one automated security review of its code, and no external audit.
 - The module is a community module, so it has no Jahia module signature.
 
 ## Requirements
@@ -82,7 +85,8 @@ The module adds the permission `sessionManagerAdmin` and the server role
 `session-manager-administrator`. The role gives this permission and the access to the
 administration.
 
-Each field of the GraphQL API requires `sessionManagerAdmin`. A server administrator has it.
+Each field of the GraphQL API requires `sessionManagerAdmin`. The `root` user has every permission.
+Give the role to each other administrator who needs the page.
 
 ## GraphQL API
 
@@ -118,6 +122,7 @@ A mutation returns one of these values in `status`:
 |---|---|
 | `TERMINATED` | The node ended the sessions, or Jahia now refuses them. |
 | `REQUESTED` | Another node holds the session, and the module sent the request to the cluster. |
+| `PARTIAL` | The module ended the sessions that it knows, but Jahia could not change the user node. |
 | `NOT_FOUND` | No session or no user matches. |
 | `FAILED` | The server could not end the sessions. The server log gives the cause. |
 
@@ -141,9 +146,13 @@ The user agent comes from the client, so it is a hint and not a proof.
   from the shared store.
 
 Each node also keeps the reference of an ended session for 24 hours. The servlet filter
-invalidates a session with that reference before the request runs. This check covers two cases: a
-request that was in progress when the session ended, and a node that did not record the session
-yet. A node loses these references when it restarts.
+invalidates a session with that reference before the request runs, if the session started before
+its end. This check covers two cases: a request that was in progress when the session ended, and a
+node that did not record the session yet. A node loses these references when it restarts.
+
+The servlet filter has the order -1.5. It runs after the session filters of `distributed-sessions`
+and before the filter of the Jahia core that signs the user in. A request with an ended session
+therefore runs as the guest user.
 
 ### The end of all the sessions of a user
 
@@ -153,8 +162,9 @@ the session. The module also removes the key of the "remember me" cookie, and it
 that it knows.
 
 A user of an external provider, such as LDAP, can have a read-only node. The module then ends the
-sessions that it knows, returns their number, and the security event has the outcome `failure`
-with the cause.
+sessions that it knows and returns the status `PARTIAL`. A session that the module does not know
+stays valid, and so does a "remember me" cookie: lock the account in the external provider. The
+security event has the outcome `failure` with the cause.
 
 ### Cluster
 
@@ -166,6 +176,12 @@ two things:
 
 A node publishes a session when the session starts, and then once each minute while the session is
 active. The last activity of a session of another node can therefore be one minute late.
+
+A cluster fault does not stop a request or an action. The module ends the sessions of its own
+node, and the security event states what the module could not do. During the fault, the list
+covers one node only.
+
+A node records 200,000 sessions at most. Above this limit, the node does not list a new session.
 
 On a standalone server, Jahia does not export the Hazelcast packages. The import of the module is
 optional, and the list then covers that server only. The page states which case applies.
@@ -179,8 +195,13 @@ also writes each event in the Jahia log, at the `INFO` level.
 
 | Event type | When |
 |---|---|
-| `SESSION_TERMINATED` | An administrator ends one session. |
-| `USER_SESSIONS_TERMINATED` | An administrator ends all the sessions of a user. |
+| `SESSION_TERMINATED` | An administrator ends one session, or asks for a session that does not exist. |
+| `USER_SESSIONS_TERMINATED` | An administrator ends all the sessions of a user, or names a user that does not exist. |
+
+When another node holds the session, the module posts two `SESSION_TERMINATED` events. The node
+of the administrator posts the first event when it sends the request. The node that holds the
+session posts the second event with the result. The second event has the name of the
+administrator, and no `sourceIp` and no `effectiveUser`.
 
 Every property is a string. A property with no value is absent.
 
@@ -192,7 +213,7 @@ Every property is a string. A property with no value is absent.
 | `path` | The JCR path of that user. |
 | `sourceIp` | The address of the administrator. |
 | `outcome` | `success` or `failure`. |
-| `detail` | The cause of a failure, or the node that received the request. |
+| `detail` | The cause of a failure, or what the module could not do. |
 | `timestamp` | The time of the action, in ISO 8601 format, UTC. |
 | `node` | The cluster node that posted the event. |
 | `sessionRef` | The reference of the session, for `SESSION_TERMINATED` only. |

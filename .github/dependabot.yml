@@ -48,3 +48,17 @@ updates:
       # ESLint 10 removes the eslintrc format that @jahia/eslint-config uses.
       - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
+
+  # The Cypress tests have their own package.json and lock file.
+  - package-ecosystem: "npm"
+    directory: "/tests"
+    schedule:
+      interval: "weekly"
+    groups:
+      tests-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      # The Dockerfile of the tests installs the Cypress binary of this exact version.
+      - dependency-name: "cypress"
+        update-types: ["version-update:semver-major"]

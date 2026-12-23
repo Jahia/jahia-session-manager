@@ -31,20 +31,29 @@ public class JcrUserSessionInvalidator implements UserSessionInvalidator {
     @Override
     public boolean invalidateSessionsBefore(String userKey, long time) {
         boolean changed = false;
+        boolean failed = false;
         for (String workspace : WORKSPACES) {
-            changed |= invalidateIn(workspace, userKey, time);
+            Boolean result = invalidateIn(workspace, userKey, time);
+            // A user can be absent from one workspace. A failed write in either one is a failure.
+            failed |= result == null;
+            changed |= Boolean.TRUE.equals(result);
         }
-        return changed;
+        return changed && !failed;
     }
 
-    private static boolean invalidateIn(String workspace, String userKey, long time) {
+    /**
+     * @return {@code TRUE} when the node was changed, {@code FALSE} when the workspace has no such
+     *         user, {@code null} when the write failed
+     */
+    @SuppressWarnings("java:S2447") // Three states: null is the failure.
+    private static Boolean invalidateIn(String workspace, String userKey, long time) {
         try {
             return JCRTemplate.getInstance().doExecuteWithSystemSessionAsUser(null, workspace, null,
                     session -> writeInvalidation(session, userKey, time));
-        } catch (RepositoryException e) {
+        } catch (RepositoryException | RuntimeException e) {
             LOGGER.warn("Cannot invalidate the sessions of {} in the {} workspace: {}", userKey, workspace,
-                    e.getMessage());
-            return false;
+                    e.toString());
+            return null;
         }
     }
 
@@ -54,6 +63,9 @@ public class JcrUserSessionInvalidator implements UserSessionInvalidator {
         try {
             user = session.getNode(userKey);
         } catch (PathNotFoundException e) {
+            return Boolean.FALSE;
+        }
+        if (!user.isNodeType(Constants.JAHIANT_USER)) {
             return Boolean.FALSE;
         }
         user.setProperty(INVALIDATE_SESSION_TIME, String.valueOf(time));
@@ -68,6 +80,10 @@ public class JcrUserSessionInvalidator implements UserSessionInvalidator {
     @Override
     public UserIdentity lookup(String userKey) {
         JCRUserNode user = JahiaUserManagerService.getInstance().lookupUserByPath(userKey);
-        return user == null ? null : new UserIdentity(user.getPath(), user.getName());
+        if (user == null || JahiaUserManagerService.GUEST_USERNAME.equals(user.getName())) {
+            // The guest user has no session to end.
+            return null;
+        }
+        return new UserIdentity(user.getPath(), user.getName());
     }
 }

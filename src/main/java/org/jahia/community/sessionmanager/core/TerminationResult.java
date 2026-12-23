@@ -9,6 +9,11 @@ public final class TerminationResult {
         TERMINATED,
         /** Another node holds the session: the request was sent to the cluster. */
         REQUESTED,
+        /**
+         * The module ended the sessions that it knows, but Jahia could not mark the user. A session
+         * that the module does not know, or a "remember me" cookie, still works.
+         */
+        PARTIAL,
         /** No session or no user matches. */
         NOT_FOUND,
         /** The session exists, but the server could not end it. */

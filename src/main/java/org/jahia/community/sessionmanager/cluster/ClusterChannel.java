@@ -10,10 +10,13 @@ import java.util.Collection;
  */
 public interface ClusterChannel {
 
-    /** A message that asks every node to end the session with this reference. */
+    /** {@code S:<ref>}: a node ended this session. Every node refuses it and drops it. */
     String END_SESSION = "S:";
-    /** A message that asks every node to end the sessions of this user key. */
+    /** {@code R:<ref>:<actor>}: the node that holds this session ends it and posts the result. */
+    String REQUEST_END_SESSION = "R:";
+    /** {@code U:<time>:<userKey>}: every node ends the sessions of this user that started before the time. */
     String END_USER_SESSIONS = "U:";
+    char SEPARATOR = ':';
 
     /** @return {@code false} on a standalone server: the list then covers this node only */
     boolean isClusterWide();

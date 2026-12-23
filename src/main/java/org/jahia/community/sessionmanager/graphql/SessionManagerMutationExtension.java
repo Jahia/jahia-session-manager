@@ -5,6 +5,7 @@ import graphql.annotations.annotationTypes.GraphQLField;
 import graphql.annotations.annotationTypes.GraphQLName;
 import graphql.annotations.annotationTypes.GraphQLTypeExtension;
 import org.jahia.modules.graphql.provider.dxm.DXGraphQLProvider;
+import org.jahia.modules.graphql.provider.dxm.security.GraphQLRequiresPermission;
 
 /** Adds the one mutation field of the module. */
 @GraphQLTypeExtension(DXGraphQLProvider.Mutation.class)
@@ -15,6 +16,7 @@ public final class SessionManagerMutationExtension {
 
     @GraphQLField
     @GraphQLName("sessionManager")
+    @GraphQLRequiresPermission(GraphQLSupport.PERMISSION)
     @GraphQLDescription("Ends the sessions of the signed-in users")
     public static SessionManagerMutation sessionManager() {
         return new SessionManagerMutation();

@@ -65,6 +65,7 @@ export const resultMessageKey = status => {
     switch (status) {
         case 'TERMINATED': return 'result.terminated';
         case 'REQUESTED': return 'result.requested';
+        case 'PARTIAL': return 'result.partial';
         case 'NOT_FOUND': return 'result.notFound';
         default: return 'result.failed';
     }

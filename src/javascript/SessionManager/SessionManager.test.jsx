@@ -170,6 +170,24 @@ describe('SessionManager', () => {
         expect(refetch).toHaveBeenCalled();
     });
 
+    test('reports a partial end of the sessions of a user as an error', async () => {
+        terminateUserSessions.mockResolvedValue({data: {sessionManager: {terminateUserSessions: {status: 'PARTIAL', count: 2}}}});
+        render(<SessionManager/>);
+        fireEvent.click(within(rowOf('192.0.2.10')).getByRole('button', {name: /action\.endAllSessionsOf/}));
+        fireEvent.click(screen.getByText('dialog.confirmUser'));
+
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('result.errorPrefix result.partial'));
+    });
+
+    test('keeps the result when the list cannot be read again', async () => {
+        refetch.mockRejectedValue(new Error('401'));
+        render(<SessionManager/>);
+        fireEvent.click(within(rowOf('203.0.113.5')).getByText('action.endSession'));
+        fireEvent.click(screen.getByText('dialog.confirmSession'));
+
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('result.successPrefix result.terminated'));
+    });
+
     test('says that a session of another node was requested', async () => {
         terminateSession.mockResolvedValue({data: {sessionManager: {terminateSession: {status: 'REQUESTED', count: 1}}}});
         render(<SessionManager/>);

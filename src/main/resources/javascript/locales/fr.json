@@ -51,6 +51,7 @@
     "terminated": "les sessions de {{user}} que vous avez sélectionnées sont terminées.",
     "requested": "la demande de fin de session de {{user}} a été envoyée au nœud qui la détient.",
     "notFound": "la session de {{user}} n'existe plus.",
-    "failed": "le serveur n'a pas pu terminer les sessions de {{user}}. Consultez le journal du serveur."
+    "failed": "le serveur n'a pas pu terminer les sessions de {{user}}. Consultez le journal du serveur.",
+    "partial": "seules les sessions de {{user}} connues des serveurs sont terminées. Jahia n'a pas pu modifier le compte : un cookie « se souvenir de moi » ou une session inconnue fonctionne encore. Verrouillez le compte."
   }
 }

@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 /**
  * Ends one session of this node.
  * <p>
- * On a plain Tomcat, the registry holds the session object, and the module invalidates it. With
+ * Without a shared store, the registry holds the session object, and the module invalidates it. With
  * the distributed-sessions module, a session object is a wrapper that lives for one request only,
  * so the module asks the service of distributed-sessions to remove the session from the shared
  * store. The module calls that service by reflection, because its package exists only when
@@ -40,21 +40,31 @@ public class SessionEnder {
      */
     public boolean end(LocalSessionRegistry.Tracked tracked) {
         HttpSession session = tracked.getSession();
-        if (session != null) {
-            try {
-                session.invalidate();
-            } catch (IllegalStateException e) {
-                LOGGER.debug("Session {} had already ended", tracked.getRecord().getRef());
-            }
-            return true;
-        }
         Object service = distributedSessions.get();
-        if (service == null) {
+        if (session == null && service == null) {
             LOGGER.error("Cannot end session {}: distributed-sessions held it and is no longer started",
                     tracked.getRecord().getRef());
             return false;
         }
-        return removeFromSharedStore(service, tracked);
+        // Both when both exist: the session object can date from before distributed-sessions started.
+        boolean ended = session == null || invalidate(session, tracked);
+        if (service != null) {
+            ended &= removeFromSharedStore(service, tracked);
+        }
+        return ended;
+    }
+
+    private static boolean invalidate(HttpSession session, LocalSessionRegistry.Tracked tracked) {
+        try {
+            session.invalidate();
+        } catch (IllegalStateException e) {
+            LOGGER.debug("Session {} had already ended", tracked.getRecord().getRef());
+        } catch (RuntimeException e) {
+            // The message can carry the session ID: log the class only.
+            LOGGER.error("Cannot invalidate session {}: {}", tracked.getRecord().getRef(), e.getClass().getName());
+            return false;
+        }
+        return true;
     }
 
     private static boolean removeFromSharedStore(Object service, LocalSessionRegistry.Tracked tracked) {

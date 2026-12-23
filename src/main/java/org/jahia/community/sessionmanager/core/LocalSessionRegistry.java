@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 /**
@@ -14,7 +15,11 @@ import java.util.stream.Collectors;
  */
 public class LocalSessionRegistry {
 
+    /** The time between two removals of the sessions that passed their timeout. */
+    static final long PURGE_INTERVAL_MS = 60_000L;
+
     private final ConcurrentMap<String, Tracked> sessions = new ConcurrentHashMap<>();
+    private final AtomicLong nextPurge = new AtomicLong();
     private final String node;
 
     public LocalSessionRegistry(String node) {
@@ -30,21 +35,38 @@ public class LocalSessionRegistry {
      */
     public Tracked track(HttpSession session, UserIdentity user, ClientInfo client, long now, boolean holdSession) {
         String id = session.getId();
+        HttpSession held = holdSession ? session : null;
+        purgeIfDue(now);
         return sessions.compute(id, (key, known) -> {
             if (known != null && known.getRecord().getUserKey().equals(user.getUserKey())) {
-                return known.seenAt(now, client, session.getMaxInactiveInterval());
+                return known.seenAt(now, client, session.getMaxInactiveInterval(), held);
             }
             SessionRecord record = SessionRecord.builder().ref(SessionRefs.refOf(id)).userKey(user.getUserKey())
                     .username(user.getUsername()).creationTime(session.getCreationTime()).lastAccessTime(now)
                     .maxInactiveSeconds(session.getMaxInactiveInterval()).sourceIp(client.getSourceIp())
                     .userAgent(client.getUserAgent()).node(node).build();
-            return new Tracked(id, holdSession ? session : null, record, 0L);
+            return new Tracked(id, held, record, 0L);
         });
     }
 
-    /** Keeps the time of the last publication to the cluster. */
-    public void markPublished(Tracked tracked, long now) {
-        sessions.computeIfPresent(tracked.getId(), (key, known) -> known.publishedAt(now));
+    /**
+     * Takes the right to publish a session to the cluster, at most once in each interval. Only one
+     * of the requests that run at the same time for one session gets {@code true}.
+     */
+    public boolean claimPublication(Tracked tracked, long now, long intervalMs) {
+        boolean[] claimed = {false};
+        sessions.computeIfPresent(tracked.getId(), (key, known) -> {
+            if (now - known.getPublishedAt() < intervalMs) {
+                return known;
+            }
+            claimed[0] = true;
+            return known.publishedAt(now);
+        });
+        return claimed[0];
+    }
+
+    public boolean isTracked(String sessionId) {
+        return sessions.containsKey(sessionId);
     }
 
     /**
@@ -69,6 +91,14 @@ public class LocalSessionRegistry {
                 .filter(tracked -> tracked.getRecord().getUserKey().equals(userKey)).collect(Collectors.toList()));
     }
 
+    /** Drops the sessions that passed their timeout, once in each interval: no event tells every end. */
+    private void purgeIfDue(long now) {
+        long due = nextPurge.get();
+        if (now >= due && nextPurge.compareAndSet(due, now + PURGE_INTERVAL_MS)) {
+            sessions.values().removeIf(tracked -> tracked.getRecord().isExpiredAt(now));
+        }
+    }
+
     public int size() {
         return sessions.size();
     }
@@ -87,8 +117,8 @@ public class LocalSessionRegistry {
             this.publishedAt = publishedAt;
         }
 
-        Tracked seenAt(long now, ClientInfo client, int maxInactiveSeconds) {
-            return new Tracked(id, session,
+        Tracked seenAt(long now, ClientInfo client, int maxInactiveSeconds, HttpSession held) {
+            return new Tracked(id, held,
                     record.seenAt(now, client.getSourceIp(), client.getUserAgent(), maxInactiveSeconds), publishedAt);
         }
 

@@ -80,6 +80,7 @@ describe('resultMessageKey', () => {
     test('maps each status to a message, and an unknown status to the failure', () => {
         expect(resultMessageKey('TERMINATED')).toBe('result.terminated');
         expect(resultMessageKey('REQUESTED')).toBe('result.requested');
+        expect(resultMessageKey('PARTIAL')).toBe('result.partial');
         expect(resultMessageKey('NOT_FOUND')).toBe('result.notFound');
         expect(resultMessageKey('FAILED')).toBe('result.failed');
         expect(resultMessageKey(undefined)).toBe('result.failed');

@@ -80,7 +80,8 @@ public class SessionTrackingFilterTest {
     @Test
     public void invalidatesASessionThatAnAdministratorEndedBeforeTheRequestRuns() throws IOException, ServletException {
         when(session.getId()).thenReturn("id-1");
-        when(manager.isRevoked("id-1")).thenReturn(true);
+        when(session.getCreationTime()).thenReturn(1_000L);
+        when(manager.isRevoked("id-1", 1_000L)).thenReturn(true);
 
         filter.doFilter(request, response, chain);
 
@@ -101,7 +102,7 @@ public class SessionTrackingFilterTest {
     @Test
     public void aFailureOfTheRevocationCheckNeverBreaksTheRequest() throws IOException, ServletException {
         when(session.getId()).thenReturn("id-1");
-        when(manager.isRevoked("id-1")).thenThrow(new RuntimeException("boom"));
+        when(manager.isRevoked("id-1", 0L)).thenThrow(new RuntimeException("boom"));
 
         filter.doFilter(request, response, chain);
 
@@ -167,8 +168,9 @@ public class SessionTrackingFilterTest {
     }
 
     @Test
-    public void runsAfterTheSessionFiltersOnEveryUrl() {
-        assertThat(filter.getOrder()).isGreaterThan(-1f).isLessThan(0f);
+    public void runsAfterTheSessionFiltersAndBeforeTheSignInOnEveryUrl() {
+        // distributed-sessions wraps the session at -5.5, and the Jahia core signs the user in at -1.
+        assertThat(filter.getOrder()).isGreaterThan(-5.5f).isLessThan(-1f);
         assertThat(filter.isMatchAllUrls()).isTrue();
         assertThatCode(filter::destroy).doesNotThrowAnyException();
     }

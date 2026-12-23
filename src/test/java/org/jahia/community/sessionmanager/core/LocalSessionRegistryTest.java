@@ -85,12 +85,42 @@ public class LocalSessionRegistryTest {
     }
 
     @Test
-    public void keepsTheTimeOfTheLastPublication() {
-        Tracked tracked = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
-        assertThat(tracked.getPublishedAt()).isZero();
+    public void givesThePublicationOnceInEachInterval() {
+        Tracked tracked = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 100_000L, true);
 
-        registry.markPublished(tracked, 2_500L);
+        assertThat(registry.claimPublication(tracked, 100_000L, 60_000L)).isTrue();
+        assertThat(registry.claimPublication(tracked, 100_001L, 60_000L)).isFalse();
+        assertThat(registry.claimPublication(tracked, 159_999L, 60_000L)).isFalse();
+        assertThat(registry.claimPublication(tracked, 160_000L, 60_000L)).isTrue();
+        assertThat(registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 161_000L, true).getPublishedAt())
+                .isEqualTo(160_000L);
+    }
 
-        assertThat(registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 3_000L, true).getPublishedAt()).isEqualTo(2_500L);
+    @Test
+    public void givesNoPublicationForASessionThatEnded() {
+        Tracked tracked = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 100_000L, true);
+        registry.forget("id-1");
+
+        assertThat(registry.claimPublication(tracked, 100_000L, 60_000L)).isFalse();
+        assertThat(registry.isTracked("id-1")).isFalse();
+    }
+
+    @Test
+    public void dropsTheExpiredSessionsWithoutACallToList() {
+        registry.track(Fixtures.session("short", 1_000L, 10), Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
+        assertThat(registry.size()).isEqualTo(1);
+
+        // One purge interval later, a request of another session removes the expired one.
+        registry.track(session, Fixtures.BOB, Fixtures.CLIENT, 2_000L + LocalSessionRegistry.PURGE_INTERVAL_MS, true);
+
+        assertThat(registry.isTracked("short")).isFalse();
+        assertThat(registry.size()).isEqualTo(1);
+    }
+
+    @Test
+    public void stopsHoldingTheSessionObjectWhenASharedStoreStarts() {
+        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
+
+        assertThat(registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 3_000L, false).getSession()).isNull();
     }
 }

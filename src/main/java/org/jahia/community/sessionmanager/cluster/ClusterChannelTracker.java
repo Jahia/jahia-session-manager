@@ -24,6 +24,7 @@ public class ClusterChannelTracker {
     private final AtomicReference<ClusterChannel> channel = new AtomicReference<>(LOCAL_ONLY);
     private final Consumer<String> onMessage;
     private ServiceTracker<Object, Object> tracker;
+    private volatile Object inUse;
 
     public ClusterChannelTracker(Consumer<String> onMessage) {
         this.onMessage = onMessage;
@@ -40,7 +41,7 @@ public class ClusterChannelTracker {
 
             @Override
             public void removedService(ServiceReference<Object> reference, Object service) {
-                release();
+                releaseIfInUse(service);
                 super.removedService(reference, service);
             }
         };
@@ -62,6 +63,7 @@ public class ClusterChannelTracker {
     void use(Object hazelcast) {
         try {
             replace(HazelcastChannels.open(hazelcast, onMessage));
+            inUse = hazelcast;
             LOGGER.info("Session manager shares the sessions with the other cluster nodes");
         } catch (LinkageError | RuntimeException e) {
             LOGGER.warn("Session manager cannot use Hazelcast, the session list covers this node only: {}",
@@ -70,7 +72,15 @@ public class ClusterChannelTracker {
     }
 
     void release() {
+        inUse = null;
         replace(LOCAL_ONLY);
+    }
+
+    /** Another Hazelcast instance can come and go: only the end of the one in use matters. */
+    void releaseIfInUse(Object hazelcast) {
+        if (hazelcast == inUse) {
+            release();
+        }
     }
 
     private void replace(ClusterChannel next) {

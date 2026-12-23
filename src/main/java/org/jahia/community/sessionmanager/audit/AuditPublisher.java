@@ -50,7 +50,8 @@ public class AuditPublisher {
     }
 
     /** A value can come from a client, so it must not start a new line in a log. */
-    private static String singleLine(String value) {
+    /** @return the value without a line break or a tab, so that it cannot forge a log line */
+    public static String singleLine(String value) {
         return value.replaceAll("[\\r\\n\\t]", " ");
     }
 }

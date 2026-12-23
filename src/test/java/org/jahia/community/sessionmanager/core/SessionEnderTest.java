@@ -81,11 +81,18 @@ public class SessionEnderTest {
     }
 
     @Test
-    public void invalidatesASessionObjectEvenWhenDistributedSessionsStartedLater() {
+    public void endsASessionBothWaysWhenDistributedSessionsStartedLater() {
         FakeDistributedSessions service = new FakeDistributedSessions();
 
         assertThat(new SessionEnder(() -> service).end(tracked)).isTrue();
         verify(session).invalidate();
-        assertThat(service.removed).isEmpty();
+        assertThat(service.removed).containsExactly("id-1");
+    }
+
+    @Test
+    public void reportsASessionObjectThatCannotBeInvalidated() {
+        org.mockito.Mockito.doThrow(new RuntimeException("id-1 leaked")).when(session).invalidate();
+
+        assertThat(new SessionEnder(() -> null).end(tracked)).isFalse();
     }
 }

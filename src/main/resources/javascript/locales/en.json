@@ -51,6 +51,7 @@
     "terminated": "the sessions of {{user}} that you selected are ended.",
     "requested": "the request to end the session of {{user}} was sent to the node that holds it.",
     "notFound": "the session of {{user}} no longer exists.",
-    "failed": "the server could not end the sessions of {{user}}. Read the server log."
+    "failed": "the server could not end the sessions of {{user}}. Read the server log.",
+    "partial": "only the sessions of {{user}} that the servers know are ended. Jahia could not change the account, so a \"remember me\" cookie or an unknown session still works. Lock the account."
   }
 }

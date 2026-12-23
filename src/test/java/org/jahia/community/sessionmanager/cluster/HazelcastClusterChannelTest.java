@@ -44,7 +44,7 @@ public class HazelcastClusterChannelTest {
     public void sharesASessionAsTextForTheTimeOfItsTimeout() {
         channel.publish(record);
 
-        verify(map).set(record.getRef(), record.encode(), 1800L, TimeUnit.SECONDS);
+        verify(map).setAsync(record.getRef(), record.encode(), 1800L, TimeUnit.SECONDS);
         assertThat(channel.isClusterWide()).isTrue();
     }
 
@@ -52,7 +52,7 @@ public class HazelcastClusterChannelTest {
     public void sharesASessionWithoutATimeoutForOneDay() {
         channel.publish(record.seenAt(5_000L, "", "", -1));
 
-        verify(map).set(any(), any(), org.mockito.ArgumentMatchers.eq(86_400L),
+        verify(map).setAsync(any(), any(), org.mockito.ArgumentMatchers.eq(86_400L),
                 org.mockito.ArgumentMatchers.eq(TimeUnit.SECONDS));
     }
 
@@ -60,7 +60,7 @@ public class HazelcastClusterChannelTest {
     public void removesASessionFromTheSharedList() {
         channel.retract(record.getRef());
 
-        verify(map).delete(record.getRef());
+        verify(map).removeAsync(record.getRef());
     }
 
     @Test

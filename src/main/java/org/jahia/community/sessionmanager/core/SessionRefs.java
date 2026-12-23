@@ -14,6 +14,9 @@ import java.util.regex.Pattern;
  */
 public final class SessionRefs {
 
+    /** The length of a reference: a SHA-256 hash in hexadecimal. */
+    public static final int REF_LENGTH = 64;
+
     private static final Pattern REF = Pattern.compile("[0-9a-f]{64}");
     private static final char[] HEX = "0123456789abcdef".toCharArray();
 

@@ -59,7 +59,11 @@ export const SessionManager = () => {
             setResult({isError: true, text: t('result.failed', {user: action.session.username})});
         }
 
-        await refetch();
+        try {
+            await refetch();
+        } catch (_) {
+            // The query shows its own error. It fails when the action ended the session of this page.
+        }
     };
 
     const includesCurrent = pending && (pending.session.current ||

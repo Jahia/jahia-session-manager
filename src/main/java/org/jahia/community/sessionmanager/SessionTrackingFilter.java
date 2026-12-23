@@ -31,8 +31,12 @@ import java.io.IOException;
 @Component(service = AbstractServletFilter.class, immediate = true)
 public class SessionTrackingFilter extends AbstractServletFilter {
 
-    /** After the session filter of distributed-sessions (-5.6) and of the Jahia core (-1). */
-    static final float ORDER = -0.4f;
+    /**
+     * After the session filters of distributed-sessions (-5.6 and -5.5), so that the filter sees
+     * the shared session. Before the filter of the Jahia core that signs the user in (-1), so
+     * that a request with an ended session runs as the guest user.
+     */
+    static final float ORDER = -1.5f;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SessionTrackingFilter.class);
 
@@ -78,13 +82,14 @@ public class SessionTrackingFilter extends AbstractServletFilter {
     private void refuseRevoked(HttpServletRequest request) {
         try {
             HttpSession session = request.getSession(false);
-            if (session != null && service.getManager().isRevoked(session.getId())) {
+            if (session != null && service.getManager().isRevoked(session.getId(), session.getCreationTime())) {
                 session.invalidate();
             }
         } catch (IllegalStateException e) {
             LOGGER.debug("The session had already ended");
-        } catch (RuntimeException e) {
-            LOGGER.warn("Cannot check whether the session was ended: {}", e.toString());
+        } catch (RuntimeException | LinkageError e) {
+            // The message can carry the session ID: log the class only.
+            LOGGER.warn("Cannot check whether the session was ended: {}", e.getClass().getName());
         }
     }
 
@@ -103,8 +108,8 @@ public class SessionTrackingFilter extends AbstractServletFilter {
         } catch (IllegalStateException e) {
             // The request ended its session, for example a logout.
             LOGGER.debug("The session ended during the request");
-        } catch (RuntimeException e) {
-            LOGGER.warn("Cannot record the request in the session list: {}", e.toString());
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.warn("Cannot record the request in the session list: {}", e.getClass().getName());
         }
     }
 }

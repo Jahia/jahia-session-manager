@@ -74,9 +74,10 @@ public class SessionRecordTest {
 
     @Test
     public void requiresARefAndAUserKey() {
-        assertThatThrownBy(() -> SessionRecord.builder().userKey("/users/x").build())
-                .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> SessionRecord.builder().ref(SessionRefs.refOf("id")).build())
-                .isInstanceOf(NullPointerException.class);
+        SessionRecord.Builder withoutRef = SessionRecord.builder().userKey("/users/x");
+        SessionRecord.Builder withoutUserKey = SessionRecord.builder().ref(SessionRefs.refOf("id"));
+
+        assertThatThrownBy(withoutRef::build).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(withoutUserKey::build).isInstanceOf(NullPointerException.class);
     }
 }

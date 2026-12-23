@@ -37,6 +37,7 @@
     <sonar.sources>pom.xml,src/javascript,src/main</sonar.sources>
     <sonar.tests>src/test</sonar.tests>
     <sonar.exclusions>src/main/resources/javascript/apps/**,**/*.test.jsx,**/*.test.js</sonar.exclusions>
+    <sonar.javascript.lcov.reportPaths>coverage/lcov.info</sonar.javascript.lcov.reportPaths>
   </properties>
   <dependencies>
     <dependency>
@@ -132,6 +133,18 @@
             </goals>
             <configuration>
               <arguments>yarn ${yarn.arguments}</arguments>
+            </configuration>
+          </execution>
+          <!-- The unit tests of the page, with the coverage report that SonarQube reads.
+               The plugin skips this step with -DskipTests. -->
+          <execution>
+            <id>yarn test</id>
+            <phase>test</phase>
+            <goals>
+              <goal>corepack</goal>
+            </goals>
+            <configuration>
+              <arguments>yarn test:coverage</arguments>
             </configuration>
           </execution>
         </executions>

@@ -29,6 +29,8 @@ export default defineConfig({
         setupFiles: ['./vitest.setup.js'],
         include: ['src/javascript/**/*.test.{js,jsx}'],
         coverage: {
+            // lcov is the format that SonarQube reads.
+            reporter: ['text-summary', 'lcov'],
             include: ['src/javascript/SessionManager/**/*.{js,jsx}'],
             exclude: ['**/*.test.{js,jsx}', '**/register.jsx']
         }

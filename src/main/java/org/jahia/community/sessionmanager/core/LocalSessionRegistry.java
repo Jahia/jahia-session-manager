@@ -1,13 +1,11 @@
 package org.jahia.community.sessionmanager.core;
 
 import javax.servlet.http.HttpSession;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
 
 /**
  * The sessions of signed-in users that this node served. The session ID is the key of the map and
@@ -79,7 +77,7 @@ public class LocalSessionRegistry {
     /** Lists the sessions, and drops the sessions that passed their timeout. */
     public List<SessionRecord> list(long now) {
         sessions.values().removeIf(tracked -> tracked.getRecord().isExpiredAt(now));
-        return sessions.values().stream().map(Tracked::getRecord).collect(Collectors.toList());
+        return sessions.values().stream().map(Tracked::getRecord).toList();
     }
 
     public Optional<Tracked> findByRef(String ref) {
@@ -87,8 +85,8 @@ public class LocalSessionRegistry {
     }
 
     public List<Tracked> findByUser(String userKey) {
-        return new ArrayList<>(sessions.values().stream()
-                .filter(tracked -> tracked.getRecord().getUserKey().equals(userKey)).collect(Collectors.toList()));
+        return sessions.values().stream().filter(tracked -> tracked.getRecord().getUserKey().equals(userKey))
+                .toList();
     }
 
     /** Drops the sessions that passed their timeout, once in each interval: no event tells every end. */

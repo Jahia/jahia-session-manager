@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 /**
  * Lists the sessions of the signed-in users, and ends them.
@@ -38,6 +37,10 @@ public class SessionManager {
     static final String REASON_ADMIN = "admin";
     private static final String OUTCOME_SUCCESS = "success";
     private static final String OUTCOME_FAILURE = "failure";
+    /** The event property that holds the outcome of the action. */
+    private static final String PROPERTY_OUTCOME = "outcome";
+    /** The event property that tells what the module could not do, or where the request went. */
+    private static final String PROPERTY_DETAIL = "detail";
     private static final int MAX_ACTOR_LENGTH = 256;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SessionManager.class);
@@ -127,8 +130,8 @@ public class SessionManager {
         }
         Map<String, String> event = baseEvent(actor.name(), actor);
         event.put("sessionRef", ref);
-        event.put("outcome", OUTCOME_FAILURE);
-        event.put("detail", "no session has this reference");
+        event.put(PROPERTY_OUTCOME, OUTCOME_FAILURE);
+        event.put(PROPERTY_DETAIL, "no session has this reference");
         audit.post(AuditPublisher.SESSION_TERMINATED, event);
         return new TerminationResult(Status.NOT_FOUND, 0);
     }
@@ -138,15 +141,15 @@ public class SessionManager {
         if (user == null) {
             Map<String, String> event = baseEvent(actor.name(), actor);
             event.put("path", userKey);
-            event.put("outcome", OUTCOME_FAILURE);
-            event.put("detail", "no user has this key");
+            event.put(PROPERTY_OUTCOME, OUTCOME_FAILURE);
+            event.put(PROPERTY_DETAIL, "no user has this key");
             audit.post(AuditPublisher.USER_SESSIONS_TERMINATED, event);
             return new TerminationResult(Status.NOT_FOUND, 0);
         }
         long now = clock.getAsLong();
         String key = user.userKey();
         List<SessionRecord> known = listSessions().stream()
-                .filter(sessionRecord -> sessionRecord.getUserKey().equals(key)).collect(Collectors.toList());
+                .filter(sessionRecord -> sessionRecord.getUserKey().equals(key)).toList();
         known.forEach(sessionRecord -> revoked.revoke(sessionRecord.getRef(), now));
         boolean marked = markUser(key, now);
         boolean told = broadcast(ClusterChannel.END_USER_SESSIONS + now + ClusterChannel.SEPARATOR + key);
@@ -157,8 +160,8 @@ public class SessionManager {
         event.put("target", user.username());
         event.put("path", key);
         event.put("count", Integer.toString(known.size()));
-        event.put("outcome", status == Status.TERMINATED ? OUTCOME_SUCCESS : OUTCOME_FAILURE);
-        event.put("detail", userDetail(marked, told, allEnded));
+        event.put(PROPERTY_OUTCOME, status == Status.TERMINATED ? OUTCOME_SUCCESS : OUTCOME_FAILURE);
+        event.put(PROPERTY_DETAIL, userDetail(marked, told, allEnded));
         audit.post(AuditPublisher.USER_SESSIONS_TERMINATED, event);
         return new TerminationResult(status, known.size());
     }
@@ -259,7 +262,7 @@ public class SessionManager {
             return;
         }
         String userKey = payload.substring(separator + 1);
-        if (!endLocalSessionsOf(userKey, cutOff)) {
+        if (!endLocalSessionsOf(userKey, cutOff) && LOGGER.isErrorEnabled()) {
             LOGGER.error("This node could not end every session of {} at the request of another node",
                     AuditPublisher.singleLine(userKey));
         }
@@ -371,8 +374,8 @@ public class SessionManager {
         event.put("target", sessionRecord.getUsername());
         event.put("path", sessionRecord.getUserKey());
         event.put("sessionRef", sessionRecord.getRef());
-        event.put("outcome", ended ? OUTCOME_SUCCESS : OUTCOME_FAILURE);
-        event.put("detail", detail);
+        event.put(PROPERTY_OUTCOME, ended ? OUTCOME_SUCCESS : OUTCOME_FAILURE);
+        event.put(PROPERTY_DETAIL, detail);
         audit.post(AuditPublisher.SESSION_TERMINATED, event);
     }
 

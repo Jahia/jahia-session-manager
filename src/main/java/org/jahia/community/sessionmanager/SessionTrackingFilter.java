@@ -61,14 +61,14 @@ public class SessionTrackingFilter extends AbstractServletFilter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
-        if (request instanceof HttpServletRequest) {
-            refuseRevoked((HttpServletRequest) request);
+        if (request instanceof HttpServletRequest httpRequest) {
+            refuseRevoked(httpRequest);
         }
         try {
             chain.doFilter(request, response);
         } finally {
-            if (request instanceof HttpServletRequest) {
-                recordRequest((HttpServletRequest) request);
+            if (request instanceof HttpServletRequest httpRequest) {
+                recordRequest(httpRequest);
             }
         }
     }
@@ -100,8 +100,7 @@ public class SessionTrackingFilter extends AbstractServletFilter {
                 return;
             }
             Object user = session.getAttribute(Constants.SESSION_USER);
-            if (user instanceof JahiaUser && !JahiaUserManagerService.isGuest((JahiaUser) user)) {
-                JahiaUser jahiaUser = (JahiaUser) user;
+            if (user instanceof JahiaUser jahiaUser && !JahiaUserManagerService.isGuest(jahiaUser)) {
                 service.getManager().recordRequest(session,
                         new UserIdentity(jahiaUser.getLocalPath(), jahiaUser.getName()), ClientInfo.of(request));
             }

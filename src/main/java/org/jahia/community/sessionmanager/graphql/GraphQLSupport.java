@@ -58,9 +58,9 @@ final class GraphQLSupport {
     }
 
     private static String nameOf(Object user) {
-        if (user instanceof JahiaUser) {
-            return ((JahiaUser) user).getName();
+        if (user instanceof JahiaUser jahiaUser) {
+            return jahiaUser.getName();
         }
-        return user instanceof String ? (String) user : null;
+        return user instanceof String name ? name : null;
     }
 }

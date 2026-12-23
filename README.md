@@ -1,0 +1,221 @@
+# Session manager for Jahia
+
+Session manager is a Jahia module that lists the HTTP sessions of the signed-in users. An
+administrator can end one session, or all the sessions of a user.
+
+Use it after an account compromise. Jahia has no screen that shows who is signed in. Jahia ends
+the sessions of a user only as a side effect, when an administrator saves the user in the user
+administration.
+
+The module supports these controls of ISO/IEC 27001:2022, Annex A: 5.15 (access control) and 8.5
+(secure authentication).
+
+## Status
+
+The version is `1.0.0-SNAPSHOT`. It is not ready for a production server.
+
+- The unit tests of the Java code and of the administration page pass.
+- The module was not yet tested on a running Jahia, standalone or cluster.
+- The module had no security audit.
+- The module is a community module, so it has no Jahia module signature.
+
+## Requirements
+
+- Jahia 8.2.3.11 or later.
+- The modules `graphql-dxm-provider` and `app-shell` 4.1 or later. `app-shell` 4.1 loads the
+  administration page, which is a Vite build.
+
+The module works on a standalone server and on a cluster. It does not need the
+`distributed-sessions` module, and it works with it.
+
+## What the module does
+
+- It lists the sessions of the signed-in users. Each line shows the user, the start time, the last
+  activity, the address of the client, the browser and the cluster node.
+- It ends one session.
+- It ends all the sessions of a user, on every cluster node. This action also cancels the
+  "remember me" cookies of the user.
+- It posts a security event for each of these two actions: see [Security events](#security-events).
+
+The module never shows, logs or sends a session ID. It shows a reference instead: the SHA-256 hash
+of the session ID. Jahia writes the same hash in `jahia_access.log`, so you can match a line of the
+page with the requests of that session.
+
+## What the module does not do
+
+- It does not cancel a personal API token.
+- It does not block a request that sends a user name and a password, such as a request with HTTP
+  basic authentication.
+- It does not lock an account. To keep a user out, also lock the account or change its password.
+- It does not list the sessions of the guest user.
+- It does not set a session timeout or a limit on the number of sessions. A later version can add
+  these limits.
+
+## Install
+
+1. Build the module: see [Build](#build).
+2. In Jahia, open **Administration > Server > Modules and Extensions > Modules**.
+3. Upload `target/jahia-session-manager-1.0.0-SNAPSHOT.jar`.
+4. Check that the module is started.
+
+The list is empty at first. A session appears after the first request that its user sends once the
+module is started.
+
+## Use the administration page
+
+Open **Administration > Server > Users and Roles > Sessions**.
+
+- **Filter** keeps the sessions whose user name, address or node contains your text.
+- **End session** ends the session of the line.
+- **End all sessions of the user** ends every session of that user.
+- **Refresh** reads the list again.
+
+Each action asks for a confirmation. The page warns you when the action ends your own session.
+
+A "remember me" cookie in the browser of a user signs the user in again at the next request. The
+end of one session therefore does not sign that user out. Use **End all sessions of the user**,
+which cancels the cookie.
+
+## Permission
+
+The module adds the permission `sessionManagerAdmin` and the server role
+`session-manager-administrator`. The role gives this permission and the access to the
+administration.
+
+Each field of the GraphQL API requires `sessionManagerAdmin`. A server administrator has it.
+
+## GraphQL API
+
+The module adds one field to `Query` and one field to `Mutation`, both named `sessionManager`.
+
+```graphql
+query {
+  sessionManager {
+    status { node clusterWide distributedSessions }
+    sessions(user: "ali") {
+      ref username userKey creationTime lastAccessTime maxInactiveSeconds
+      sourceIp userAgent node current
+    }
+  }
+}
+
+mutation {
+  sessionManager {
+    terminateSession(ref: "<reference of the session>") { status count }
+  }
+}
+
+mutation {
+  sessionManager {
+    terminateUserSessions(userKey: "/users/ab/cd/ef/alice") { status count }
+  }
+}
+```
+
+A mutation returns one of these values in `status`:
+
+| Status | Meaning |
+|---|---|
+| `TERMINATED` | The node ended the sessions, or Jahia now refuses them. |
+| `REQUESTED` | Another node holds the session, and the module sent the request to the cluster. |
+| `NOT_FOUND` | No session or no user matches. |
+| `FAILED` | The server could not end the sessions. The server log gives the cause. |
+
+## How it works
+
+### The list
+
+A servlet filter records each request of a signed-in user: the user, the address of the client and
+the user agent. A session listener removes a session from the list when the session ends.
+
+The address is the address that the servlet container gives. The module does not read the
+`X-Forwarded-For` header, because any client can send it. Behind a reverse proxy, configure the
+`RemoteIpValve` of Tomcat so that the container gives the address of the client.
+
+The user agent comes from the client, so it is a hint and not a proof.
+
+### The end of one session
+
+- On a server without `distributed-sessions`, the module invalidates the session object.
+- With `distributed-sessions`, the module asks the service of that module to remove the session
+  from the shared store.
+
+### The end of all the sessions of a user
+
+The module writes the current time in the property `j:invalidateSessionTime` of the user node. The
+Jahia core refuses a session that started before that time, on every node, at the next request of
+the session. The module also removes the key of the "remember me" cookie, and it ends the sessions
+that it knows.
+
+A user of an external provider, such as LDAP, can have a read-only node. The module then ends the
+sessions that it knows, returns their number, and the security event has the outcome `failure`
+with the cause.
+
+### Cluster
+
+In cluster mode, Jahia registers its Hazelcast instance as an OSGi service. The module uses it for
+two things:
+
+- a shared map of the sessions, so that the page of one node lists the sessions of every node,
+- a topic that carries the request to end a session to the node that holds it.
+
+A node publishes a session when the session starts, and then once each minute while the session is
+active. The last activity of a session of another node can therefore be one minute late.
+
+On a standalone server, Jahia does not export the Hazelcast packages. The import of the module is
+optional, and the list then covers that server only. The page states which case applies.
+
+## Security events
+
+The module posts each event on the OSGi event bus, with `EventAdmin.postEvent`. The topic is
+`org/jahia/community/security/audit/<EVENT_TYPE>`. A module that keeps a security log can register
+an `EventHandler` for it. Without such a module, the event is lost and no error occurs. The module
+also writes each event in the Jahia log, at the `INFO` level.
+
+| Event type | When |
+|---|---|
+| `SESSION_TERMINATED` | An administrator ends one session. |
+| `USER_SESSIONS_TERMINATED` | An administrator ends all the sessions of a user. |
+
+Every property is a string. A property with no value is absent.
+
+| Property | Content |
+|---|---|
+| `actor` | The name of the administrator. |
+| `effectiveUser` | The account that the request runs as, when it is not the `actor`. |
+| `target` | The name of the user whose sessions end. |
+| `path` | The JCR path of that user. |
+| `sourceIp` | The address of the administrator. |
+| `outcome` | `success` or `failure`. |
+| `detail` | The cause of a failure, or the node that received the request. |
+| `timestamp` | The time of the action, in ISO 8601 format, UTC. |
+| `node` | The cluster node that posted the event. |
+| `sessionRef` | The reference of the session, for `SESSION_TERMINATED` only. |
+| `reason` | `admin`. |
+| `count` | The number of known sessions, for `USER_SESSIONS_TERMINATED` only. |
+
+During an elevation of the `jahia-sudo` module, `actor` is the real user. The module reads the real
+user from the request attribute `org.jahia.community.sudo.realUser`. That name is internal to
+`jahia-sudo`. If it changes, `actor` holds the elevated account.
+
+## Build
+
+Build with a JDK 17 and Maven:
+
+```bash
+JAVA_HOME=/path/to/jdk-17 mvn clean install
+```
+
+The build installs Node.js and Yarn in the project folder, and it builds the administration page
+with Vite. These commands run the checks of the page alone:
+
+```bash
+yarn install
+yarn lint
+yarn test
+yarn build
+```
+
+## License
+
+MIT. See [LICENSE.txt](LICENSE.txt).

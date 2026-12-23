@@ -1,0 +1,56 @@
+{
+  "label": {
+    "menuEntry": "Sessions",
+    "title": "Sessions",
+    "description": "Cette page liste les sessions HTTP des utilisateurs connectés. Vous pouvez terminer une session, ou toutes les sessions d'un utilisateur, par exemple après la compromission d'un compte.",
+    "limits": "Une session apparaît après la première requête que l'utilisateur envoie une fois le module démarré. La fin d'une session n'annule pas un jeton d'API personnel, et ne bloque pas une requête qui envoie un nom d'utilisateur et un mot de passe. Pour empêcher l'accès d'un utilisateur, verrouillez aussi le compte ou changez son mot de passe.",
+    "loading": "Chargement des sessions.",
+    "loadError": "Erreur : le serveur n'a pas renvoyé les sessions.",
+    "empty": "Aucune session ne correspond.",
+    "count_one": "{{count}} session affichée, sur {{total}}.",
+    "count_other": "{{count}} sessions affichées, sur {{total}}."
+  },
+  "coverage": {
+    "cluster": "La liste couvre tous les nœuds du cluster. La dernière activité d'une session d'un autre nœud peut s'afficher avec une minute de retard.",
+    "node": "La liste couvre ce serveur uniquement ({{node}})."
+  },
+  "filter": {
+    "label": "Filtrer par utilisateur, adresse ou nœud"
+  },
+  "table": {
+    "caption": "Sessions des utilisateurs connectés, de la plus récemment utilisée à la plus ancienne",
+    "user": "Utilisateur",
+    "started": "Début",
+    "lastActivity": "Dernière activité",
+    "address": "Adresse",
+    "client": "Navigateur",
+    "node": "Nœud",
+    "actions": "Actions",
+    "currentSession": "votre session"
+  },
+  "action": {
+    "refresh": "Actualiser",
+    "endSession": "Terminer la session",
+    "endSessionOf": "Terminer la session de {{user}} depuis {{address}}",
+    "endAllSessions_one": "Terminer toutes les sessions de l'utilisateur ({{count}})",
+    "endAllSessions_other": "Terminer toutes les sessions de l'utilisateur ({{count}})",
+    "endAllSessionsOf": "Terminer toutes les sessions de {{user}}"
+  },
+  "dialog": {
+    "title": "Confirmer",
+    "messageSession": "Terminer la session de {{user}} depuis {{address}} ? L'utilisateur devra se reconnecter. Si le navigateur a un cookie « se souvenir de moi », il se reconnecte automatiquement : pour l'empêcher, terminez toutes les sessions de l'utilisateur.",
+    "messageUser": "Terminer toutes les sessions de {{user}}, sur tous les nœuds ? L'utilisateur devra se reconnecter sur chaque appareil, et ses cookies « se souvenir de moi » ne fonctionneront plus.",
+    "currentWarning": "Attention : cette action termine votre propre session. Vous devrez vous reconnecter.",
+    "confirmSession": "Terminer la session",
+    "confirmUser": "Terminer toutes les sessions",
+    "cancel": "Annuler"
+  },
+  "result": {
+    "successPrefix": "Terminé :",
+    "errorPrefix": "Erreur :",
+    "terminated": "les sessions de {{user}} que vous avez sélectionnées sont terminées.",
+    "requested": "la demande de fin de session de {{user}} a été envoyée au nœud qui la détient.",
+    "notFound": "la session de {{user}} n'existe plus.",
+    "failed": "le serveur n'a pas pu terminer les sessions de {{user}}. Consultez le journal du serveur."
+  }
+}

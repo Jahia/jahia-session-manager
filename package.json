@@ -23,7 +23,6 @@
   },
   "dependencies": {
     "@apollo/client": "^3.8.2",
-    "@jahia/moonstone": "^2.21.1",
     "graphql": "^15.10.3"
   },
   "devDependencies": {

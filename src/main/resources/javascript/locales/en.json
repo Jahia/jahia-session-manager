@@ -1,0 +1,56 @@
+{
+  "label": {
+    "menuEntry": "Sessions",
+    "title": "Sessions",
+    "description": "This page lists the HTTP sessions of the signed-in users. You can end one session, or all the sessions of a user, for example after an account compromise.",
+    "limits": "A session appears after the first request that the user sends once the module is started. The end of a session does not cancel a personal API token, and it does not block a request that sends a user name and a password. To keep a user out, also lock the account or change its password.",
+    "loading": "Loading the sessions.",
+    "loadError": "Error: the server did not return the sessions.",
+    "empty": "No session matches.",
+    "count_one": "{{count}} session shown, of {{total}}.",
+    "count_other": "{{count}} sessions shown, of {{total}}."
+  },
+  "coverage": {
+    "cluster": "The list covers every node of the cluster. A session of another node can take up to one minute to show its last activity.",
+    "node": "The list covers this server only ({{node}})."
+  },
+  "filter": {
+    "label": "Filter by user, address or node"
+  },
+  "table": {
+    "caption": "Sessions of the signed-in users, the most recently used first",
+    "user": "User",
+    "started": "Started",
+    "lastActivity": "Last activity",
+    "address": "Address",
+    "client": "Browser",
+    "node": "Node",
+    "actions": "Actions",
+    "currentSession": "your session"
+  },
+  "action": {
+    "refresh": "Refresh",
+    "endSession": "End session",
+    "endSessionOf": "End the session of {{user}} from {{address}}",
+    "endAllSessions_one": "End all sessions of the user ({{count}})",
+    "endAllSessions_other": "End all sessions of the user ({{count}})",
+    "endAllSessionsOf": "End all the sessions of {{user}}"
+  },
+  "dialog": {
+    "title": "Confirm",
+    "messageSession": "End the session of {{user}} from {{address}}? The user must sign in again. If the browser has a \"remember me\" cookie, it signs in again automatically: to prevent this, end all the sessions of the user.",
+    "messageUser": "End all the sessions of {{user}}, on every node? The user must sign in again on each device, and the \"remember me\" cookies of the user stop working.",
+    "currentWarning": "Warning: this ends your own session. You will have to sign in again.",
+    "confirmSession": "End session",
+    "confirmUser": "End all sessions",
+    "cancel": "Cancel"
+  },
+  "result": {
+    "successPrefix": "Done:",
+    "errorPrefix": "Error:",
+    "terminated": "the sessions of {{user}} that you selected are ended.",
+    "requested": "the request to end the session of {{user}} was sent to the node that holds it.",
+    "notFound": "the session of {{user}} no longer exists.",
+    "failed": "the server could not end the sessions of {{user}}. Read the server log."
+  }
+}

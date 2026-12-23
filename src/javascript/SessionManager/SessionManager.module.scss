@@ -1,0 +1,244 @@
+// Colors: every text color has a contrast of 7:1 or more on its background (WCAG 2.2 AAA, 1.4.6).
+// Every button and field is 44 px high or more (2.5.5), and shows a focus ring of 3 px (2.4.13).
+$text: #1f2933; // 14.9:1 on white
+$muted: #3d4852; // 9.4:1 on white
+$border: #7b8794;
+$focus: #00527a; // 8.1:1 on white
+$danger: #8f1d1d; // 9.0:1 on white
+$success: #14532d; // 9.6:1 on white
+
+.srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.page {
+    padding: 24px 32px;
+    color: $text;
+    font-size: 1rem;
+    line-height: 1.5;
+    overflow: auto;
+    height: 100%;
+    box-sizing: border-box;
+    background: #fff;
+}
+
+.title {
+    margin: 0 0 8px;
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+.intro,
+.note,
+.coverage,
+.count,
+.empty {
+    max-width: 80ch;
+    margin: 0 0 12px;
+}
+
+.note {
+    color: $muted;
+}
+
+.coverage {
+    padding: 8px 12px;
+    border-left: 4px solid $focus;
+    background: #eef6fa;
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.label {
+    font-weight: 600;
+}
+
+.input {
+    min-height: 44px;
+    min-width: 260px;
+    padding: 0 12px;
+    border: 1px solid $border;
+    border-radius: 4px;
+    color: $text;
+    font-size: 1rem;
+    box-sizing: border-box;
+}
+
+.button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 16px;
+    border: 1px solid $text;
+    border-radius: 4px;
+    background: #fff;
+    color: $text;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: #e4e7eb;
+    }
+
+    &:disabled {
+        cursor: not-allowed;
+        // A disabled control has no contrast requirement, but keep the text readable.
+        color: $muted;
+        border-style: dashed;
+    }
+}
+
+.buttonDanger {
+    border-color: $danger;
+    background: $danger;
+    color: #fff; // 9.0:1 on $danger
+
+    &:hover:not(:disabled) {
+        background: #6f1414;
+    }
+
+    &:disabled {
+        background: #fff;
+        color: $muted;
+        border-color: $muted;
+    }
+}
+
+.input:focus-visible,
+.button:focus-visible {
+    outline: 3px solid $focus;
+    outline-offset: 2px;
+}
+
+.result {
+    max-width: 80ch;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-left: 4px solid;
+    font-weight: 600;
+}
+
+.resultSuccess {
+    border-color: $success;
+    background: #e9f7ef;
+    color: $success;
+}
+
+.resultError {
+    border-color: $danger;
+    background: #fdeeee;
+    color: $danger;
+}
+
+.tableScroll {
+    overflow-x: auto;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th,
+    td {
+        padding: 10px 12px;
+        border-bottom: 1px solid $border;
+        text-align: left;
+        vertical-align: top;
+    }
+
+    thead th {
+        border-bottom-width: 2px;
+        white-space: nowrap;
+    }
+
+    tbody th {
+        font-weight: 600;
+    }
+}
+
+.mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.detail {
+    display: block;
+    max-width: 40ch;
+    color: $muted;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 0 8px;
+    border: 1px solid $focus;
+    border-radius: 10px;
+    color: $focus;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+
+.rowActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1300;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.dialog {
+    width: min(520px, calc(100vw - 32px));
+    padding: 24px;
+    border-radius: 6px;
+    background: #fff;
+    color: $text;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+.dialogTitle {
+    margin: 0 0 12px;
+    font-size: 1.25rem;
+}
+
+.dialogMessage {
+    margin: 0 0 12px;
+}
+
+.dialogWarning {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-left: 4px solid $danger;
+    background: #fdeeee;
+    color: $danger;
+    font-weight: 600;
+}
+
+.dialogActions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 20px;
+}

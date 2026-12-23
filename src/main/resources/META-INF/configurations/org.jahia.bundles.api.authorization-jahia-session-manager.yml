@@ -1,0 +1,20 @@
+# default configuration - won't be overridden
+# Opens the GraphQL namespace of the module to the users who hold the sessionManagerAdmin
+# permission on the repository root. Each field also checks that permission.
+jahia-session-manager:
+  description: Session manager GraphQL API
+  metadata:
+    visible: true
+  auto_apply:
+    - origin: hosted
+  constraints:
+    - user_permission: sessionManagerAdmin
+      path: /
+  grants:
+    - api: graphql.Query.sessionManager
+    - api: graphql.Mutation.sessionManager
+    - api: graphql.SessionManagerQuery
+    - api: graphql.SessionManagerMutation
+    - api: graphql.SessionManagerSession
+    - api: graphql.SessionManagerStatus
+    - api: graphql.SessionManagerTerminationResult

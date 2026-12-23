@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions xmlns:jcr="http://www.jcp.org/jcr/1.0">
+    <sessionManagerAdmin jcr:primaryType="jnt:permission"/>
+</permissions>

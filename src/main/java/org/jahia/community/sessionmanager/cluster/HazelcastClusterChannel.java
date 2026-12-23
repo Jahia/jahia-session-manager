@@ -1,0 +1,69 @@
+package org.jahia.community.sessionmanager.cluster;
+
+import com.hazelcast.core.HazelcastInstance;
+import com.hazelcast.core.IMap;
+import com.hazelcast.core.ITopic;
+import org.jahia.community.sessionmanager.core.SessionRecord;
+
+import java.util.Collection;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+
+/**
+ * Shares the sessions through the Hazelcast instance of the Jahia cluster. The values are plain
+ * strings, so no node needs a class of this module to read them.
+ * <p>
+ * Only {@link ClusterChannelTracker} may name this class: it loads only when Jahia exports the
+ * Hazelcast packages, which is in cluster mode.
+ */
+final class HazelcastClusterChannel implements ClusterChannel {
+
+    static final String SESSIONS_MAP = "jahia-session-manager.sessions";
+    static final String MESSAGES_TOPIC = "jahia-session-manager.messages";
+    /** The time a session with no timeout stays in the shared list without a new request. */
+    private static final int DEFAULT_TTL_SECONDS = 24 * 60 * 60;
+
+    private final IMap<String, String> sessions;
+    private final ITopic<String> messages;
+    private final String listenerId;
+
+    HazelcastClusterChannel(HazelcastInstance hazelcast, Consumer<String> onMessage) {
+        this.sessions = hazelcast.getMap(SESSIONS_MAP);
+        this.messages = hazelcast.getTopic(MESSAGES_TOPIC);
+        this.listenerId = messages.addMessageListener(message -> onMessage.accept(message.getMessageObject()));
+    }
+
+    @Override
+    public boolean isClusterWide() {
+        return true;
+    }
+
+    @Override
+    public void publish(SessionRecord record) {
+        int ttl = record.getMaxInactiveSeconds() > 0 ? record.getMaxInactiveSeconds() : DEFAULT_TTL_SECONDS;
+        sessions.set(record.getRef(), record.encode(), ttl, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void retract(String ref) {
+        sessions.delete(ref);
+    }
+
+    @Override
+    public Collection<SessionRecord> records() {
+        return sessions.values().stream().map(SessionRecord::decode).filter(Objects::nonNull)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public void broadcast(String message) {
+        messages.publish(message);
+    }
+
+    @Override
+    public void close() {
+        messages.removeMessageListener(listenerId);
+    }
+}

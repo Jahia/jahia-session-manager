@@ -1,0 +1,67 @@
+package org.jahia.community.sessionmanager.core;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.reflect.InvocationTargetException;
+import java.util.function.Supplier;
+
+/**
+ * Ends one session of this node.
+ * <p>
+ * On a plain Tomcat, the registry holds the session object, and the module invalidates it. With
+ * the distributed-sessions module, a session object is a wrapper that lives for one request only,
+ * so the module asks the service of distributed-sessions to remove the session from the shared
+ * store. The module calls that service by reflection, because its package exists only when
+ * distributed-sessions is started.
+ */
+public class SessionEnder {
+
+    static final String DISTRIBUTED_SESSIONS_SERVICE = "org.jahia.modules.session.api.DistributedSessionsService";
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(SessionEnder.class);
+
+    private final Supplier<Object> distributedSessions;
+
+    /**
+     * @param distributedSessions gives the service of distributed-sessions, or {@code null}
+     */
+    public SessionEnder(Supplier<Object> distributedSessions) {
+        this.distributedSessions = distributedSessions;
+    }
+
+    public boolean isDistributed() {
+        return distributedSessions.get() != null;
+    }
+
+    /**
+     * @return {@code false} when the session could not be ended
+     */
+    public boolean end(LocalSessionRegistry.Tracked tracked) {
+        Object service = distributedSessions.get();
+        if (service != null) {
+            return removeFromSharedStore(service, tracked);
+        }
+        try {
+            tracked.getSession().invalidate();
+        } catch (IllegalStateException e) {
+            LOGGER.debug("Session {} had already ended", tracked.getRecord().getRef());
+        }
+        return true;
+    }
+
+    private static boolean removeFromSharedStore(Object service, LocalSessionRegistry.Tracked tracked) {
+        try {
+            service.getClass().getMethod("removeSession", String.class).invoke(service, tracked.getId());
+            return true;
+        } catch (InvocationTargetException e) {
+            // The cause can carry the session ID in its message: log its class only.
+            LOGGER.error("distributed-sessions could not remove session {}: {}", tracked.getRecord().getRef(),
+                    e.getCause() == null ? e.getClass().getName() : e.getCause().getClass().getName());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOGGER.error("Cannot call distributed-sessions to remove session {}: {}", tracked.getRecord().getRef(),
+                    e.getClass().getName());
+        }
+        return false;
+    }
+}

@@ -19,3 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A GraphQL API** under the field `sessionManager` of `Query` and of `Mutation`.
 - **The permission `sessionManagerAdmin`** and the server role `session-manager-administrator`.
 - **Security events** on the OSGi event bus: `SESSION_TERMINATED` and `USER_SESSIONS_TERMINATED`.
+- **A Cypress suite** in `tests/`, which runs against a Jahia in Docker. It checks the API, the
+  permissions, the answer to a cross-site request and the administration page in a browser.
+
+### Fixed
+
+- **The plural texts of the administration page on app-shell 4.** The count line and the button
+  that ends all the sessions of a user showed the name of their translation key.

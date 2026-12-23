@@ -17,7 +17,9 @@ The version is `1.0.0-SNAPSHOT`. It is not ready for a production server.
 - The unit tests of the Java code and of the administration page pass.
 - A test of the GraphQL API passed on a standalone Jahia 8.2 snapshot.
 - The same test passed on a cluster of one processing node and one browsing node.
-- The module was not yet tested with the `distributed-sessions` module.
+- The cluster test also passed with the `distributed-sessions` module 5.0.1, with one session
+  that both nodes served.
+- The tests ran by hand, with scripts. The module has no automated end-to-end test yet.
 - The administration page was not yet tested in a browser.
 - The module had one automated security review of its code, and no external audit.
 - The module is a community module, so it has no Jahia module signature.

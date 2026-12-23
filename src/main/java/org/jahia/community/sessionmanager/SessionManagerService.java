@@ -30,7 +30,7 @@ public class SessionManagerService {
     private volatile EventAdmin eventAdmin;
     private ServiceTracker<Object, Object> distributedSessions;
     private ClusterChannelTracker cluster;
-    private SessionManager manager;
+    private volatile SessionManager manager;
 
     @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC, unbind = "unsetEventAdmin")
     public void setEventAdmin(EventAdmin eventAdmin) {

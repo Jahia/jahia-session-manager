@@ -25,7 +25,8 @@ import java.io.IOException;
  * request, so it knows neither the address nor the user agent of the client.
  * <p>
  * The filter reads the session after the request, because a login creates the session during the
- * request. It never creates a session, and it never stops a request.
+ * request. Before the request, it invalidates a session that an administrator ended. It never
+ * creates a session, and it never stops a request.
  */
 @Component(service = AbstractServletFilter.class, immediate = true)
 public class SessionTrackingFilter extends AbstractServletFilter {
@@ -56,6 +57,9 @@ public class SessionTrackingFilter extends AbstractServletFilter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
+        if (request instanceof HttpServletRequest) {
+            refuseRevoked((HttpServletRequest) request);
+        }
         try {
             chain.doFilter(request, response);
         } finally {
@@ -68,6 +72,20 @@ public class SessionTrackingFilter extends AbstractServletFilter {
     @Override
     public void destroy() {
         // Nothing to release.
+    }
+
+    /** Invalidates the session of the request when an administrator ended it. */
+    private void refuseRevoked(HttpServletRequest request) {
+        try {
+            HttpSession session = request.getSession(false);
+            if (session != null && service.getManager().isRevoked(session.getId())) {
+                session.invalidate();
+            }
+        } catch (IllegalStateException e) {
+            LOGGER.debug("The session had already ended");
+        } catch (RuntimeException e) {
+            LOGGER.warn("Cannot check whether the session was ended: {}", e.toString());
+        }
     }
 
     private void record(HttpServletRequest request) {

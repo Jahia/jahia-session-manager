@@ -24,9 +24,11 @@ public class LocalSessionRegistry {
     /**
      * Records a request of a signed-in user.
      *
+     * @param holdSession {@code true} to keep the session object, which is right only when the
+     *                    object lives as long as the session: see {@link SessionEnder}
      * @return the tracked session, with its updated record
      */
-    public Tracked track(HttpSession session, UserIdentity user, ClientInfo client, long now) {
+    public Tracked track(HttpSession session, UserIdentity user, ClientInfo client, long now, boolean holdSession) {
         String id = session.getId();
         return sessions.compute(id, (key, known) -> {
             if (known != null && known.getRecord().getUserKey().equals(user.getUserKey())) {
@@ -36,7 +38,7 @@ public class LocalSessionRegistry {
                     .username(user.getUsername()).creationTime(session.getCreationTime()).lastAccessTime(now)
                     .maxInactiveSeconds(session.getMaxInactiveInterval()).sourceIp(client.getSourceIp())
                     .userAgent(client.getUserAgent()).node(node).build();
-            return new Tracked(id, session, record, 0L);
+            return new Tracked(id, holdSession ? session : null, record, 0L);
         });
     }
 
@@ -99,6 +101,7 @@ public class LocalSessionRegistry {
             return id;
         }
 
+        /** @return the session object, or {@code null} when a shared store holds the session */
         HttpSession getSession() {
             return session;
         }

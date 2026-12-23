@@ -3,6 +3,7 @@ package org.jahia.community.sessionmanager.core;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.servlet.http.HttpSession;
 import java.lang.reflect.InvocationTargetException;
 import java.util.function.Supplier;
 
@@ -38,16 +39,22 @@ public class SessionEnder {
      * @return {@code false} when the session could not be ended
      */
     public boolean end(LocalSessionRegistry.Tracked tracked) {
+        HttpSession session = tracked.getSession();
+        if (session != null) {
+            try {
+                session.invalidate();
+            } catch (IllegalStateException e) {
+                LOGGER.debug("Session {} had already ended", tracked.getRecord().getRef());
+            }
+            return true;
+        }
         Object service = distributedSessions.get();
-        if (service != null) {
-            return removeFromSharedStore(service, tracked);
+        if (service == null) {
+            LOGGER.error("Cannot end session {}: distributed-sessions held it and is no longer started",
+                    tracked.getRecord().getRef());
+            return false;
         }
-        try {
-            tracked.getSession().invalidate();
-        } catch (IllegalStateException e) {
-            LOGGER.debug("Session {} had already ended", tracked.getRecord().getRef());
-        }
-        return true;
+        return removeFromSharedStore(service, tracked);
     }
 
     private static boolean removeFromSharedStore(Object service, LocalSessionRegistry.Tracked tracked) {

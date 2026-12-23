@@ -78,6 +78,37 @@ public class SessionTrackingFilterTest {
     }
 
     @Test
+    public void invalidatesASessionThatAnAdministratorEndedBeforeTheRequestRuns() throws IOException, ServletException {
+        when(session.getId()).thenReturn("id-1");
+        when(manager.isRevoked("id-1")).thenReturn(true);
+
+        filter.doFilter(request, response, chain);
+
+        InOrder order = inOrder(session, chain);
+        order.verify(session).invalidate();
+        order.verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    public void leavesOtherSessionsAlone() throws IOException, ServletException {
+        when(session.getId()).thenReturn("id-1");
+
+        filter.doFilter(request, response, chain);
+
+        verify(session, never()).invalidate();
+    }
+
+    @Test
+    public void aFailureOfTheRevocationCheckNeverBreaksTheRequest() throws IOException, ServletException {
+        when(session.getId()).thenReturn("id-1");
+        when(manager.isRevoked("id-1")).thenThrow(new RuntimeException("boom"));
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
     public void neverCreatesASession() throws IOException, ServletException {
         when(request.getSession(false)).thenReturn(null);
 

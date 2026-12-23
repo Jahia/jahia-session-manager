@@ -17,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -26,6 +28,8 @@ public class SessionManager {
     /** A session that stays active is published to the cluster again after this time. */
     static final long PUBLISH_INTERVAL_MS = 60_000L;
     static final String REASON_ADMIN = "admin";
+    /** The time a node keeps the reference of a session that an administrator ended. */
+    static final long REVOKED_RETENTION_MS = 24 * 60 * 60 * 1000L;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SessionManager.class);
 
@@ -36,6 +40,8 @@ public class SessionManager {
     private final AuditPublisher audit;
     private final LongSupplier clock;
     private final String node;
+    /** The references of the sessions that an administrator ended, with the time to forget each one. */
+    private final ConcurrentMap<String, Long> revoked = new ConcurrentHashMap<>();
 
     @SuppressWarnings("java:S107") // One collaborator for each responsibility: a holder object would hide them.
     public SessionManager(LocalSessionRegistry registry, SessionEnder ender, Supplier<ClusterChannel> channel,
@@ -52,12 +58,27 @@ public class SessionManager {
     /** Records a request of a signed-in user. Called for each request, so it stays cheap. */
     public void recordRequest(HttpSession session, UserIdentity user, ClientInfo client) {
         long now = clock.getAsLong();
-        Tracked tracked = registry.track(session, user, client, now);
+        Tracked tracked = registry.track(session, user, client, now, !ender.isDistributed());
         ClusterChannel current = channel.get();
         if (current.isClusterWide() && now - tracked.getPublishedAt() >= PUBLISH_INTERVAL_MS) {
             current.publish(tracked.getRecord());
             registry.markPublished(tracked, now);
         }
+    }
+
+    /**
+     * Tells whether an administrator ended this session. The servlet filter asks before each
+     * request, and invalidates the session when the answer is yes.
+     * <p>
+     * This check closes two gaps. A request that was running when the session ended can write the
+     * session back to a shared store. And a node can hold a session that it did not record yet.
+     */
+    public boolean isRevoked(String sessionId) {
+        if (revoked.isEmpty() || sessionId == null) {
+            return false;
+        }
+        Long forgetAt = revoked.get(SessionRefs.refOf(sessionId));
+        return forgetAt != null && forgetAt > clock.getAsLong();
     }
 
     /** Called when the servlet container ends a session, for any reason. */
@@ -88,15 +109,21 @@ public class SessionManager {
             throw new IllegalArgumentException("Not a session reference");
         }
         Optional<Tracked> local = registry.findByRef(ref);
+        ClusterChannel current = channel.get();
         if (local.isPresent()) {
             boolean ended = endLocal(local.get());
+            if (ended) {
+                revoke(ref);
+                // Another node can serve the same session: it must refuse it too.
+                current.broadcast(ClusterChannel.END_SESSION + ref);
+            }
             auditSession(actor, local.get().getRecord(), ended, null);
             return new TerminationResult(ended ? Status.TERMINATED : Status.FAILED, 1);
         }
-        ClusterChannel current = channel.get();
         Optional<SessionRecord> remote = current.records().stream().filter(record -> record.getRef().equals(ref))
                 .findFirst();
         if (remote.isPresent()) {
+            revoke(ref);
             current.broadcast(ClusterChannel.END_SESSION + ref);
             auditSession(actor, remote.get(), true, "requested on node " + remote.get().getNode());
             return new TerminationResult(Status.REQUESTED, 1);
@@ -138,6 +165,10 @@ public class SessionManager {
         }
         if (message.startsWith(ClusterChannel.END_SESSION)) {
             String ref = message.substring(ClusterChannel.END_SESSION.length());
+            if (!SessionRefs.isRef(ref)) {
+                return;
+            }
+            revoke(ref);
             registry.findByRef(ref).ifPresent(tracked -> {
                 LOGGER.info("Ending session {} at the request of another node", ref);
                 endLocal(tracked);
@@ -159,6 +190,12 @@ public class SessionManager {
 
     public String getNode() {
         return node;
+    }
+
+    private void revoke(String ref) {
+        long now = clock.getAsLong();
+        revoked.values().removeIf(forgetAt -> forgetAt <= now);
+        revoked.put(ref, now + REVOKED_RETENTION_MS);
     }
 
     private boolean endLocalSessionsOf(String userKey) {

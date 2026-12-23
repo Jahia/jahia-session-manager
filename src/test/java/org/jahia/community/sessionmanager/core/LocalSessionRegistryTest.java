@@ -14,7 +14,7 @@ public class LocalSessionRegistryTest {
 
     @Test
     public void recordsTheFirstRequestOfASession() {
-        SessionRecord record = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L).getRecord();
+        SessionRecord record = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true).getRecord();
 
         assertThat(record.getRef()).isEqualTo(SessionRefs.refOf("id-1"));
         assertThat(record.getUserKey()).isEqualTo(Fixtures.ALICE_KEY);
@@ -27,9 +27,9 @@ public class LocalSessionRegistryTest {
 
     @Test
     public void updatesTheLastAccessAndTheClientAtEachRequest() {
-        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
 
-        SessionRecord record = registry.track(session, Fixtures.ALICE, new ClientInfo("198.51.100.7", "other"), 3_000L)
+        SessionRecord record = registry.track(session, Fixtures.ALICE, new ClientInfo("198.51.100.7", "other"), 3_000L, true)
                 .getRecord();
 
         assertThat(registry.size()).isEqualTo(1);
@@ -39,9 +39,9 @@ public class LocalSessionRegistryTest {
 
     @Test
     public void startsANewRecordWhenTheUserOfTheSessionChanges() {
-        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
 
-        SessionRecord record = registry.track(session, Fixtures.BOB, Fixtures.CLIENT, 3_000L).getRecord();
+        SessionRecord record = registry.track(session, Fixtures.BOB, Fixtures.CLIENT, 3_000L, true).getRecord();
 
         assertThat(registry.size()).isEqualTo(1);
         assertThat(record.getUsername()).isEqualTo("bob");
@@ -49,7 +49,7 @@ public class LocalSessionRegistryTest {
 
     @Test
     public void forgetsASessionThatEnded() {
-        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
 
         assertThat(registry.forget("id-1")).isPresent();
         assertThat(registry.forget("id-1")).isEmpty();
@@ -58,8 +58,8 @@ public class LocalSessionRegistryTest {
 
     @Test
     public void dropsTheSessionsThatPassedTheirTimeoutWhenItLists() {
-        registry.track(Fixtures.session("short", 1_000L, 10), Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
-        registry.track(Fixtures.session("long", 1_000L, 1800), Fixtures.BOB, Fixtures.CLIENT, 2_000L);
+        registry.track(Fixtures.session("short", 1_000L, 10), Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
+        registry.track(Fixtures.session("long", 1_000L, 1800), Fixtures.BOB, Fixtures.CLIENT, 2_000L, true);
 
         assertThat(registry.list(2_000L + 11_000L)).extracting(SessionRecord::getUsername).containsExactly("bob");
         assertThat(registry.size()).isEqualTo(1);
@@ -67,9 +67,9 @@ public class LocalSessionRegistryTest {
 
     @Test
     public void findsASessionByItsRefAndTheSessionsOfAUser() {
-        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
-        registry.track(Fixtures.session("id-2", 1_000L, 1800), Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
-        registry.track(Fixtures.session("id-3", 1_000L, 1800), Fixtures.BOB, Fixtures.CLIENT, 2_000L);
+        registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
+        registry.track(Fixtures.session("id-2", 1_000L, 1800), Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
+        registry.track(Fixtures.session("id-3", 1_000L, 1800), Fixtures.BOB, Fixtures.CLIENT, 2_000L, true);
 
         assertThat(registry.findByRef(SessionRefs.refOf("id-2"))).map(Tracked::getId).contains("id-2");
         assertThat(registry.findByRef(SessionRefs.refOf("unknown"))).isEmpty();
@@ -78,12 +78,19 @@ public class LocalSessionRegistryTest {
     }
 
     @Test
+    public void holdsTheSessionObjectOnlyWhenAsked() {
+        assertThat(registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true).getSession()).isSameAs(session);
+        HttpSession shared = Fixtures.session("shared", 1_000L, 1800);
+        assertThat(registry.track(shared, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, false).getSession()).isNull();
+    }
+
+    @Test
     public void keepsTheTimeOfTheLastPublication() {
-        Tracked tracked = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L);
+        Tracked tracked = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
         assertThat(tracked.getPublishedAt()).isZero();
 
         registry.markPublished(tracked, 2_500L);
 
-        assertThat(registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 3_000L).getPublishedAt()).isEqualTo(2_500L);
+        assertThat(registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 3_000L, true).getPublishedAt()).isEqualTo(2_500L);
     }
 }

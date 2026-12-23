@@ -19,8 +19,14 @@
     <!-- app-shell 4.1 loads the Vite build of the administration page. -->
     <jahia-depends>default,graphql-dxm-provider,app-shell=4.1</jahia-depends>
     <!-- Jahia exports Hazelcast in cluster mode only. The import is optional so that the module
-         also starts on a standalone server: see ClusterChannelFactory. -->
-    <import-package>com.hazelcast.core;resolution:=optional</import-package>
+         also starts on a standalone server: see ClusterChannelTracker. The GraphQL ranges have
+         no upper limit, so that a later major version of graphql-java does not stop the module. -->
+    <import-package>
+      com.hazelcast.core;resolution:=optional,
+      graphql;version="[21.5,99)",
+      graphql.schema;version="[21.5,99)",
+      graphql.annotations.annotationTypes;version="[21.1,99)"
+    </import-package>
     <sonar.projectKey>org.jahia.community:jahia-session-manager</sonar.projectKey>
     <sonar.sources>pom.xml,src/javascript,src/main</sonar.sources>
     <sonar.tests>src/test</sonar.tests>

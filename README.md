@@ -140,6 +140,11 @@ The user agent comes from the client, so it is a hint and not a proof.
 - With `distributed-sessions`, the module asks the service of that module to remove the session
   from the shared store.
 
+Each node also keeps the reference of an ended session for 24 hours, and the servlet filter
+invalidates a session with that reference before the request runs. This check covers two cases: a
+request that was in progress when the session ended, and a node that did not record the session
+yet. A node loses these references when it restarts.
+
 ### The end of all the sessions of a user
 
 The module writes the current time in the property `j:invalidateSessionTime` of the user node. The

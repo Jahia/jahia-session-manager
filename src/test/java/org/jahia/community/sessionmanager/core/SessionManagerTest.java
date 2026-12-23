@@ -170,13 +170,54 @@ public class SessionManagerTest {
         assertThat(result.getStatus()).isEqualTo(Status.TERMINATED);
         assertThat(result.getCount()).isEqualTo(1);
         assertThat(manager.listSessions()).isEmpty();
-        assertThat(cluster.messages).isEmpty();
+        assertThat(cluster.messages).containsExactly(ClusterChannel.END_SESSION + ref);
         Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
         assertThat(event).containsEntry("actor", "root").containsEntry("target", "alice")
                 .containsEntry("sourceIp", "203.0.113.5").containsEntry("outcome", "success")
                 .containsEntry("sessionRef", ref).containsEntry("node", "node-a").containsEntry("reason", "admin")
                 .containsEntry("timestamp", "2027-01-15T08:00:00Z");
         assertThat(event.values()).doesNotContain("id-1");
+    }
+
+    @Test
+    public void refusesASessionThatAnAdministratorEndedForOneDay() {
+        manager.recordRequest(session, Fixtures.ALICE, Fixtures.CLIENT);
+        assertThat(manager.isRevoked("id-1")).isFalse();
+
+        manager.terminateSession(SessionRefs.refOf("id-1"), ADMIN);
+
+        assertThat(manager.isRevoked("id-1")).isTrue();
+        assertThat(manager.isRevoked("id-2")).isFalse();
+        assertThat(manager.isRevoked(null)).isFalse();
+        now += SessionManager.REVOKED_RETENTION_MS;
+        assertThat(manager.isRevoked("id-1")).isFalse();
+    }
+
+    @Test
+    public void refusesASessionThatAnotherNodeEndedEvenBeforeItRecordedIt() {
+        manager.onClusterMessage(ClusterChannel.END_SESSION + SessionRefs.refOf("not-seen-yet"));
+
+        assertThat(manager.isRevoked("not-seen-yet")).isTrue();
+    }
+
+    @Test
+    public void refusesASessionOfAnotherNodeAsSoonAsItAsksTheCluster() {
+        cluster.publish(Fixtures.record("remote", Fixtures.BOB, "node-b", NOW));
+
+        manager.terminateSession(SessionRefs.refOf("remote"), ADMIN);
+
+        assertThat(manager.isRevoked("remote")).isTrue();
+    }
+
+    @Test
+    public void holdsTheSessionObjectOnlyWithoutASharedStore() {
+        when(ender.isDistributed()).thenReturn(true);
+        manager.recordRequest(session, Fixtures.ALICE, Fixtures.CLIENT);
+        assertThat(registry.findByRef(SessionRefs.refOf("id-1")).get().getSession()).isNull();
+
+        when(ender.isDistributed()).thenReturn(false);
+        manager.recordRequest(Fixtures.session("id-2", NOW, 1800), Fixtures.BOB, Fixtures.CLIENT);
+        assertThat(registry.findByRef(SessionRefs.refOf("id-2")).get().getSession()).isNotNull();
     }
 
     @Test
@@ -188,6 +229,7 @@ public class SessionManagerTest {
 
         assertThat(result.getStatus()).isEqualTo(Status.FAILED);
         assertThat(manager.listSessions()).hasSize(1);
+        assertThat(manager.isRevoked("id-1")).isFalse();
         assertThat(postedEvent(AuditPublisher.SESSION_TERMINATED)).containsEntry("outcome", "failure");
     }
 

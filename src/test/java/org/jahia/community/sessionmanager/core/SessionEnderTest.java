@@ -16,7 +16,10 @@ public class SessionEnderTest {
 
     private final HttpSession session = Fixtures.session("id-1", 1_000L, 1800);
     private final Tracked tracked = new LocalSessionRegistry("node-a").track(session, Fixtures.ALICE, Fixtures.CLIENT,
-            2_000L);
+            2_000L, true);
+    /** A session of a shared store: the registry holds no session object. */
+    private final Tracked shared = new LocalSessionRegistry("node-a").track(session, Fixtures.ALICE, Fixtures.CLIENT,
+            2_000L, false);
 
     /** Has the method of the service of distributed-sessions that the module calls. */
     public static class FakeDistributedSessions {
@@ -55,7 +58,7 @@ public class SessionEnderTest {
         FakeDistributedSessions service = new FakeDistributedSessions();
         SessionEnder ender = new SessionEnder(() -> service);
 
-        assertThat(ender.end(tracked)).isTrue();
+        assertThat(ender.end(shared)).isTrue();
         assertThat(ender.isDistributed()).isTrue();
         assertThat(service.removed).containsExactly("id-1");
         // The session object is a wrapper of one request: the module must not use it.
@@ -64,11 +67,25 @@ public class SessionEnderTest {
 
     @Test
     public void reportsAFailureOfTheSharedStore() {
-        assertThat(new SessionEnder(FailingDistributedSessions::new).end(tracked)).isFalse();
+        assertThat(new SessionEnder(FailingDistributedSessions::new).end(shared)).isFalse();
     }
 
     @Test
     public void reportsAServiceWithoutTheExpectedMethod() {
-        assertThat(new SessionEnder(Object::new).end(tracked)).isFalse();
+        assertThat(new SessionEnder(Object::new).end(shared)).isFalse();
+    }
+
+    @Test
+    public void reportsASharedSessionWhenDistributedSessionsStopped() {
+        assertThat(new SessionEnder(() -> null).end(shared)).isFalse();
+    }
+
+    @Test
+    public void invalidatesASessionObjectEvenWhenDistributedSessionsStartedLater() {
+        FakeDistributedSessions service = new FakeDistributedSessions();
+
+        assertThat(new SessionEnder(() -> service).end(tracked)).isTrue();
+        verify(session).invalidate();
+        assertThat(service.removed).isEmpty();
     }
 }

@@ -18,7 +18,7 @@ export default defineConfig({
             }
         }),
         sbom({
-            specVersion: '1.6',
+            specVersion: '1.4',
             rootComponentType: 'library',
             outDir: 'bom'
         })

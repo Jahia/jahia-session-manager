@@ -217,3 +217,34 @@ export const countCookieValuesIn = (cookies: string, text: string): number =>
         .filter(value => value.length >= 16)
         .filter(value => text.includes(value) || text.includes(value.split('.')[0]))
         .length;
+
+/** Two times of a user node in one workspace, each in milliseconds, or `missing`. */
+export interface UserNodeTimes {
+    /** Jahia refuses a session of the user that started before this time. */
+    invalidateSessionTime: string
+    /** The last time that Jahia published the user node. */
+    lastPublished: string
+}
+
+export interface UserNodeTimesByWorkspace {
+    default: UserNodeTimes
+    live: UserNodeTimes
+}
+
+/**
+ * Reads two times of the node of a user, in the default and in the live workspace.
+ *
+ * A Groovy script reads them in a system session, through the provisioning API. Its result holds
+ * these times and nothing else.
+ */
+export const userNodeTimesOf = (username: string): Cypress.Chainable<UserNodeTimesByWorkspace> =>
+    cy.executeGroovy('groovy/readUserNodeTimes.groovy', {USER_NAME: username}).then((result: unknown) => {
+        expect(result, 'result of the Groovy script').to.be.a('string');
+        return JSON.parse(result as string) as UserNodeTimesByWorkspace;
+    });
+
+/** Checks that a value is a time in milliseconds, and yields it as a number. */
+export const timeOf = (value: string, name: string): number => {
+    expect(value, name).to.match(/^\d+$/);
+    return Number(value);
+};

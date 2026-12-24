@@ -93,6 +93,14 @@ Give the role to each other administrator who needs the page.
 The role `server-administrator` of Jahia does not give `sessionManagerAdmin`. A server administrator
 who is not `root` gets "Permission denied" from the API until a person gives the role of the module.
 
+Only `root` can end a session of `root`, or all the sessions of `root`. For another administrator,
+both mutations return the status `FORBIDDEN`. No session ends, and the module posts a security event
+with the outcome `failure`. The module applies this rule in its service, not only in the GraphQL
+API. The module also refuses when it cannot check whether the user is `root`.
+
+During an elevation of the `jahia-sudo` module, the real user is not `root`. The module therefore
+refuses an elevated request that names a session of `root`.
+
 The module has no check of its own against a cross-site request. Jahia refuses a GraphQL request
 that comes from another origin, before the module runs. The tests send such requests with the cookie
 of an administrator, and no session ends.
@@ -104,7 +112,7 @@ The module adds one field to `Query` and one field to `Mutation`, both named `se
 ```graphql
 query {
   sessionManager {
-    status { node clusterWide distributedSessions }
+    status { node clusterWide distributedSessions truncated }
     sessions(user: "ali") {
       ref username userKey creationTime lastAccessTime maxInactiveSeconds
       sourceIp userAgent node current
@@ -133,7 +141,15 @@ A mutation returns one of these values in `status`:
 | `REQUESTED` | Another node holds the session, and the module sent the request to the cluster. |
 | `PARTIAL` | The module ended the sessions that it knows, but Jahia could not change the user node. |
 | `NOT_FOUND` | No session or no user matches. |
+| `FORBIDDEN` | The sessions are those of `root`, and the administrator is not `root`. No session ended. |
 | `FAILED` | The server could not end the sessions. The server log gives the cause. |
+
+In cluster mode, the end of all the sessions of a user returns `FAILED` in one more case. The module
+could not change the user node, and it could not send the request to the other nodes. The sessions
+of the other nodes then stay valid.
+
+The field `truncated` of `status` is `true` when the node that answers reached the limit of its
+list: see [Cluster](#cluster).
 
 ## How it works
 
@@ -154,10 +170,28 @@ The user agent comes from the client, so it is a hint and not a proof.
 - With `distributed-sessions`, the module asks the service of that module to remove the session
   from the shared store.
 
-Each node also keeps the reference of an ended session for 24 hours. The servlet filter
-invalidates a session with that reference before the request runs, if the session started before
-its end. This check covers two cases: a request that was in progress when the session ended, and a
-node that did not record the session yet. A node loses these references when it restarts.
+Each node also keeps the reference of an ended session, with the creation time of that session.
+The servlet filter invalidates a session with that reference before the request runs. This check
+covers two cases: a request that was in progress when the session ended, and a node that did not
+record the session yet.
+
+The filter compares the creation time of the session with the creation time that the node kept. A
+later creation time means a new session that a store gave the same ID, and the filter accepts it.
+The filter compares no time of one node with the clock of another node.
+
+A node keeps a reference for the longer of 24 hours and the timeout of the session. The time starts
+again each time the node sees the session, so a session that stays in use stays refused. The upper
+limit is 30 days, which is also the time for a session with no timeout. A node keeps 100,000
+references at most. Above this limit, the node drops the oldest reference and writes a warning in
+its log.
+
+A node keeps these references in memory. It loses them when it restarts, and when a person deploys
+the module again.
+
+If the filter cannot invalidate a session that an administrator ended, the request does not run.
+The filter answers with the HTTP status 503, because the request would run as the user of that
+session. A fault of the check itself does not stop a request: the filter then does not know that
+the session ended.
 
 The servlet filter has the order -1.5. It runs after the session filters of `distributed-sessions`
 and before the filter of the Jahia core that signs the user in. A request with an ended session
@@ -169,6 +203,16 @@ The module writes the current time in the property `j:invalidateSessionTime` of 
 Jahia core refuses a session that started before that time, on every node, at the next request of
 the session. The module also removes the key of the "remember me" cookie, and it ends the sessions
 that it knows.
+
+In cluster mode, the module also sends a request to every node. A node that gets the request ends
+each session of the user that it holds at that moment. It compares no time, so a difference between
+the clocks of two nodes does not spare a session. A user who signs in again before a node gets the
+request must sign in once more.
+
+The check of the Jahia core still compares two times. One node writes the first time in the user
+node. The second time is the creation time of a session, which can come from another node.
+Synchronize the clocks of the cluster nodes, for example with NTP. Without that, the Jahia core can
+accept a recent session that the module does not know.
 
 A user of an external provider, such as LDAP, can have a read-only node. The module then ends the
 sessions that it knows and returns the status `PARTIAL`. A session that the module does not know
@@ -192,7 +236,19 @@ A cluster fault does not stop a request or an action. The module ends the sessio
 node, and the security event states what the module could not do. During the fault, the list
 covers one node only.
 
-A node records 200,000 sessions at most. Above this limit, the node does not list a new session.
+A node records 200,000 sessions at most. At this limit, the node does not list a new session, and an
+administrator cannot end that session by its reference. The node writes a warning in its log, once
+every 10 minutes at most. The field `truncated` of the GraphQL status is then `true` for that node,
+and the administration page shows a warning.
+
+The module trusts the cluster. A program that can reach the Hazelcast port of a node can write in the
+shared map and send a request to end sessions. Open the Hazelcast port to the cluster nodes only,
+for example with a firewall. The module limits what a wrong value can do:
+
+- It ignores an entry of the shared map whose key is not the reference of its session.
+- It ignores a message that does not have the exact fields of its type, and it does not log the text.
+- It marks a security event whose administrator comes from a message: see
+  [Security events](#security-events).
 
 On a standalone server, Jahia does not export the Hazelcast packages. The import of the module is
 optional, and the list then covers that server only. The page states which case applies.
@@ -204,26 +260,46 @@ The module posts each event on the OSGi event bus, with `EventAdmin.postEvent`. 
 an `EventHandler` for it. Without such a module, the event is lost and no error occurs. The module
 also writes each event in the Jahia log, at the `INFO` level.
 
+A log line has the event type, then each property as `name="value"`, always in the same order. In a
+value, the module replaces each control character with a space, and it writes a backslash before a
+quote or a backslash. A value therefore cannot add a property or start a line.
+
 | Event type | When |
 |---|---|
-| `SESSION_TERMINATED` | An administrator ends one session, or asks for a session that does not exist. |
-| `USER_SESSIONS_TERMINATED` | An administrator ends all the sessions of a user, or names a user that does not exist. |
+| `SESSION_TERMINATED` | An administrator ends one session, or asks for a session that does not exist or that the module refuses. |
+| `USER_SESSIONS_TERMINATED` | An administrator ends all the sessions of a user, or names a user that does not exist or that the module refuses. |
 
-When another node holds the session, the module posts two `SESSION_TERMINATED` events. The node
-of the administrator posts the first event when it sends the request. The node that holds the
-session posts the second event with the result. The second event has the name of the
-administrator, and no `sourceIp` and no `effectiveUser`.
+When another node holds the session, the module posts two `SESSION_TERMINATED` events:
+
+1. The node of the administrator posts the first event when it sends the request. Its outcome is
+   `requested`, and not `success`, because the session is not ended yet.
+2. The node that the shared list names for the session posts the second event, with the result. The
+   outcome is `success` or `failure`.
+
+The second event has the outcome `failure` when its node does not hold the session. The detail then
+states that the node refuses the session at its next request. Without a second event, the request
+did not reach the node: the session is not confirmed as ended.
+
+The second event has the name and the path of the administrator, and the property `relayed`. It has
+no `sourceIp` and no `effectiveUser`. Another node that also serves the session ends it too. That
+node posts an event only for a failure.
+
+When an administrator ends all the sessions of a user, each other node ends its own sessions of that
+user. A node that cannot end one of them posts a `USER_SESSIONS_TERMINATED` event with the outcome
+`failure` and the property `relayed`.
 
 Every property is a string. A property with no value is absent.
 
 | Property | Content |
 |---|---|
 | `actor` | The name of the administrator. |
+| `actorPath` | The JCR path of the administrator. It tells apart two users with the same name. |
 | `effectiveUser` | The account that the request runs as, when it is not the `actor`. |
+| `relayed` | `true` when the node took `actor` and `actorPath` from a cluster message, and not from a request. |
 | `target` | The name of the user whose sessions end. |
 | `path` | The JCR path of that user. |
 | `sourceIp` | The address of the administrator. |
-| `outcome` | `success` or `failure`. |
+| `outcome` | `success`, `requested` or `failure`. |
 | `detail` | The cause of a failure, or what the module could not do. |
 | `timestamp` | The time of the action, in ISO 8601 format, UTC. |
 | `node` | The cluster node that posted the event. |
@@ -231,9 +307,16 @@ Every property is a string. A property with no value is absent.
 | `reason` | `admin`. |
 | `count` | The number of known sessions, for `USER_SESSIONS_TERMINATED` only. |
 
+The outcome `requested` means that the node sent the request to the node that holds the session. A
+later event gives the result.
+
+A node cannot prove the `actor` of an event that has `relayed`. The value comes from a message of
+the cluster, which the module trusts: see [Cluster](#cluster).
+
 During an elevation of the `jahia-sudo` module, `actor` is the real user. The module reads the real
 user from the request attribute `org.jahia.community.sudo.realUser`. That name is internal to
-`jahia-sudo`. If it changes, `actor` holds the elevated account.
+`jahia-sudo`. If it changes, `actor` holds the elevated account. The property `actorPath` is absent
+when `jahia-sudo` gives the name of the real user only.
 
 ## Build
 
@@ -261,7 +344,7 @@ The folder `tests/` holds a Cypress suite that runs against a Jahia in Docker. T
 | Spec | What the spec checks |
 | -- | -- |
 | `01-sessions.cy.ts` | The list, the end of one session and the end of all the sessions of a user. |
-| `02-permissions.cy.ts` | Who can use the API, and the answer to a cross-site request. |
+| `02-permissions.cy.ts` | Who can use the API, who can end a session of `root`, and the answer to a cross-site request. |
 | `03-adminPage.cy.ts` | The administration page, in a browser. |
 
 The administrator of the tests has the role of the module and no other role. The `root` user only
@@ -278,6 +361,9 @@ bash ci.startup.sh      # starts Jahia, installs the module and runs the specs
 
 `ci.startup.sh` needs a Jahia license. It reads the variable `JAHIA_LICENSE`, which holds the
 license in base64, or the file `/tmp/license.xml`.
+
+Docker publishes the HTTP port and the debug port of the test Jahia on `127.0.0.1` only. The image of
+the tests does not contain the file `.env`.
 
 To run the specs from the host against a Jahia that already runs, set `JAHIA_URL` and
 `SUPER_USER_PASSWORD`, then run `yarn e2e:ci`.

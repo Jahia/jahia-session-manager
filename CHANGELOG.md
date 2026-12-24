@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-SNAPSHOT] — Unreleased
+## [1.0.0-SNAPSHOT] - Unreleased
 
 ### Added
 
@@ -21,6 +21,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Security events** on the OSGi event bus: `SESSION_TERMINATED` and `USER_SESSIONS_TERMINATED`.
 - **A Cypress suite** in `tests/`, which runs against a Jahia in Docker. It checks the API, the
   permissions, the answer to a cross-site request and the administration page in a browser.
+
+### Security
+
+- **Only `root` can end a session of `root`.** For another administrator, both mutations return the
+  new status `FORBIDDEN`, and the module posts a security event with the outcome `failure`.
+- **A request with an ended session does not run when the session cannot be invalidated.** The
+  servlet filter answers with the HTTP status 503. Before, the request ran as the user of the session.
+- **A security event tells a request apart from a result.** The event of a request to another node
+  has the outcome `requested`. The node that the shared list names posts the result, also when it
+  does not hold the session.
+- **A node that cannot end a session of a user at the request of another node posts a failure
+  event.** In cluster mode, the mutation returns `FAILED` when the module could neither change the
+  user node nor send the request to the other nodes.
+- **The end of the sessions of a user no longer depends on the clocks of two nodes.** A node ends
+  each session of the user that it holds when it gets the request. The list of the ended sessions
+  compares creation times only.
+- **A node keeps the reference of an ended session for the longer of 24 hours and the timeout of
+  the session.** The time starts again each time the node sees the session. The upper limit is 30
+  days, and the list holds 100,000 references at most.
+- **The log line of a security event has a fixed order and quoted values.** A value can no longer
+  add a property or start a line.
+- **Security events have the properties `actorPath` and `relayed`.** The second one marks an event
+  whose administrator comes from a cluster message.
+- **The messages between cluster nodes have a strict format.** Each field is in Base64, and a node
+  ignores a message that is not valid. A node also ignores an entry of the shared map whose key is
+  not the reference of its session.
+- **The GraphQL status has the field `truncated`.** It is `true` when the node reached the limit of
+  its session list. The node then writes a warning in its log, and the administration page shows one.
+- **The test harness keeps the password of `root` out of its output.** `ci.startup.sh` no longer
+  prints it, the image of the tests leaves out `.env`, and Docker publishes the ports on `127.0.0.1`.
+- **Dependabot also follows the GitHub Actions of the workflows.**
 
 ### Fixed
 

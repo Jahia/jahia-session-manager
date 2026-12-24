@@ -26,3 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The plural texts of the administration page on app-shell 4.** The count line and the button
   that ends all the sessions of a user showed the name of their translation key.
+- **The bill of materials of the administration page.** The build writes it in CycloneDX 1.4. The
+  workflow that runs on a merge to `main` could not read version 1.6, and its upload to
+  Dependency-Track failed.

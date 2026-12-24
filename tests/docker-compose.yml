@@ -1,3 +1,8 @@
+# A project name of its own: every Jahia module keeps its harness in a folder named `tests`, and
+# Compose takes the name of the folder by default. Two harnesses with the same project name
+# replace the containers of each other. The container names stay `jahia` and `cypress`, so a
+# second harness on the same machine stops with a name conflict and replaces nothing.
+name: jahia-session-manager-tests
 services:
     jahia:
         image: '${JAHIA_IMAGE}'

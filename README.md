@@ -100,8 +100,9 @@ API.
 
 For this rule, the module reads the node of the user in the repository. A user that no longer
 exists is not `root`, so an administrator can still end the sessions of a deleted user. When
-the repository cannot answer, the module does not know whether the user is `root`. It then refuses,
-with the same status `FORBIDDEN`, and the event gives the cause.
+the repository cannot answer, the module does not know whether the user is `root`. It then ends no
+session, and both mutations return the status `FAILED`, not `FORBIDDEN`. The security event has the
+outcome `failure`, and its detail gives the cause.
 
 The module takes a request that has the real-user attribute of the `jahia-sudo` module for an
 elevated request. An elevated request never has the right of `root`, whatever the attribute holds.
@@ -150,7 +151,10 @@ A mutation returns one of these values in `status`:
 | `PARTIAL` | The module ended the sessions that it knows, but Jahia could not change the user node. |
 | `NOT_FOUND` | No session or no user matches. |
 | `FORBIDDEN` | The sessions are those of `root`, and the administrator is not `root`. No session ended. |
-| `FAILED` | The server could not end the sessions. The server log gives the cause. |
+| `FAILED` | The server could not end the sessions, or it could not check whether the user is `root`. The server log gives the cause. |
+
+When the module cannot check whether the user is `root`, no session ends and `count` is 0: see
+[Permission](#permission).
 
 In cluster mode, the end of all the sessions of a user returns `FAILED` in one more case. The module
 could not change the user node, and it could not send the request to the other nodes. The sessions
@@ -257,6 +261,12 @@ two things:
 - a topic that carries the request to end a session to the node that holds it.
 
 The page shows each node by its cluster identifier, the value of `cluster.node.serverId`.
+
+Each node needs an identifier of its own. A node takes a cluster message that has its own name for
+its own message, and it posts no security event for that message. When cluster mode is active and
+`cluster.node.serverId` has no value, the node uses a generated name, such as `unnamed-3f9a1c2b`.
+The node writes one warning in its log when the module starts. The generated name changes each time
+the module starts, so set the property on each node.
 
 A node publishes a session when the session starts, and then once each minute while the session is
 active. The last activity of a session of another node can therefore be one minute late.

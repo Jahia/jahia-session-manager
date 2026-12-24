@@ -26,8 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Only `root` can end a session of `root`.** For another administrator, both mutations return the
   new status `FORBIDDEN`, and the module posts a security event with the outcome `failure`.
-- **The module refuses when it cannot check whether a user is `root`.** It reads the node of the
-  user in the repository. A fault of the repository is a refusal, and a deleted user is not `root`.
+- **The module ends no session when it cannot check whether a user is `root`.** It reads the node
+  of the user in the repository. After a fault of the repository, both mutations return `FAILED`,
+  not `FORBIDDEN`. A deleted user is not `root`.
 - **An elevated request of the `jahia-sudo` module never has the right of `root`.** The module
   takes each request that has the real-user attribute for an elevated request, whatever the value.
 - **A request with an ended session does not run when the session cannot be invalidated.** The
@@ -41,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   user node nor send the request to the other nodes.
 - **A node that ends a session because of a message of another node always posts an event.** The
   event has the property `relayed`. It has no `actor` when the message does not name the administrator.
+- **A cluster node that has no `cluster.node.serverId` gets a name of its own.** The module generates
+  the name and writes one warning in the log. Two nodes with the same name post no `relayed` event
+  for the messages of each other.
 - **The end of the sessions of a user no longer depends on the clocks of two nodes.** A node ends
   each session of the user that it holds when it gets the request. The list of the ended sessions
   compares creation times only.

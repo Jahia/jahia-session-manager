@@ -49,6 +49,16 @@ updates:
       - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
 
+  # The actions of the workflows. The shared Jahia actions keep their major version tag.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
   # The Cypress tests have their own package.json and lock file.
   - package-ecosystem: "npm"
     directory: "/tests"

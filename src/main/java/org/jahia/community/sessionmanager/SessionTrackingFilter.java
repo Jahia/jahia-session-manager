@@ -31,7 +31,9 @@ import java.io.IOException;
  * <p>
  * A fault of the module never stops a request, with one exception. When an administrator ended the
  * session of the request and the filter cannot invalidate it, the filter answers with the HTTP
- * status 503, and the request does not run: it would run as the user of the ended session.
+ * status 503, and the request does not run: it would run as the user of the ended session. The
+ * filter answers this way until the session is gone, or until the node no longer keeps its
+ * reference.
  */
 @Component(service = AbstractServletFilter.class, immediate = true)
 public class SessionTrackingFilter extends AbstractServletFilter {
@@ -68,9 +70,7 @@ public class SessionTrackingFilter extends AbstractServletFilter {
             throws IOException, ServletException {
         if (request instanceof HttpServletRequest httpRequest && keepsRevokedSession(httpRequest)) {
             // The session is ended, and it is still there: the request must not run with it.
-            if (response instanceof HttpServletResponse httpResponse) {
-                httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-            }
+            refuse(response);
             return;
         }
         try {
@@ -85,6 +85,19 @@ public class SessionTrackingFilter extends AbstractServletFilter {
     @Override
     public void destroy() {
         // Nothing to release.
+    }
+
+    /** Answers with the HTTP status 503. The caller stops the request in every case. */
+    private static void refuse(ServletResponse response) throws IOException {
+        if (!(response instanceof HttpServletResponse httpResponse)) {
+            return;
+        }
+        if (httpResponse.isCommitted()) {
+            // The container refuses an error on a committed response: the request stops with no new status.
+            LOGGER.warn("Cannot answer with the status 503, the response is already committed: the request stops");
+            return;
+        }
+        httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
     }
 
     /**

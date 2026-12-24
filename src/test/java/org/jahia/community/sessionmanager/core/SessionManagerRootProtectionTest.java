@@ -158,6 +158,20 @@ public class SessionManagerRootProtectionTest {
     }
 
     @Test
+    public void refusesAllTheSessionsOfAUserWhenItCannotCheckWhetherTheUserIsRoot() {
+        when(invalidator.isRootUser(Fixtures.ALICE_KEY)).thenThrow(new IllegalStateException("repository down"));
+        manager.recordRequest(Fixtures.session("id-1", CREATED, 1800), Fixtures.ALICE, Fixtures.CLIENT);
+
+        TerminationResult result = manager.terminateUserSessions(Fixtures.ALICE_KEY, Fixtures.DELEGATED_ACTOR);
+
+        assertThat(result.status()).isEqualTo(Status.FORBIDDEN);
+        assertThat(registry.size()).isEqualTo(1);
+        verify(invalidator, never()).invalidateSessionsBefore(any(), anyLong());
+        assertThat(cluster.messages).isEmpty();
+        assertThat(postedEvent(AuditPublisher.USER_SESSIONS_TERMINATED).get("detail")).contains("could not check");
+    }
+
+    @Test
     public void doesNotAskWhetherTheUserIsRootWhenTheAdministratorIsRoot() {
         when(invalidator.isRootUser(any())).thenThrow(new IllegalStateException("repository down"));
         manager.recordRequest(rootSession, Fixtures.ROOT, Fixtures.CLIENT);

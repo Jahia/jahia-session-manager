@@ -53,16 +53,21 @@ final class GraphQLSupport {
     /**
      * @param current the user that the request runs as
      * @return the administrator of the request. The administrator is {@code root} only when the
-     *         request runs as {@code root} with no elevation: the real user of an elevated request
-     *         is another account.
+     *         request runs as {@code root} and has no real-user attribute. With the attribute, the
+     *         request is elevated, whatever the value: the attribute can hold a name only, and a
+     *         name does not prove that the real user is {@code root}.
      */
     static Actor actor(JahiaUser current, HttpServletRequest request) {
         String running = current == null ? "" : current.getName();
         Object realUser = request == null ? null : request.getAttribute(SUDO_REAL_USER);
-        String real = nameOf(realUser);
         String sourceIp = request == null ? "" : request.getRemoteAddr();
-        if (real == null || real.equals(running)) {
+        if (realUser == null) {
             return new Actor(running, pathOf(current), null, sourceIp, current != null && current.isRoot());
+        }
+        String real = nameOf(realUser);
+        if (real == null || real.isEmpty()) {
+            // The real user is not known: name the running account, and still mark the elevation.
+            return new Actor(running, pathOf(current), running, sourceIp, false);
         }
         return new Actor(real, pathOf(realUser), running, sourceIp, false);
     }

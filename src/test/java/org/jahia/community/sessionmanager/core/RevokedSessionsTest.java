@@ -2,7 +2,15 @@ package org.jahia.community.sessionmanager.core;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 public class RevokedSessionsTest {
 
@@ -107,6 +115,107 @@ public class RevokedSessionsTest {
         assertThat(small.isRevoked("id-1", CREATED, NOW)).isFalse();
         assertThat(small.isRevoked("id-2", CREATED, NOW)).isTrue();
         assertThat(small.isRevoked("id-3", CREATED, NOW)).isTrue();
+    }
+
+    @Test
+    public void keepsAReferenceThatIsStillPresentedWhenTheListIsFull() {
+        RevokedSessions small = new RevokedSessions(2);
+        small.revoke(refOf("id-1"), CREATED, HALF_AN_HOUR, NOW);
+        small.revoke(refOf("id-2"), CREATED, HALF_AN_HOUR, NOW + 1);
+        // The first session could not be removed, and a client still sends requests with it.
+        small.isRevoked("id-1", CREATED, NOW + 2);
+
+        small.revoke(refOf("id-3"), CREATED, HALF_AN_HOUR, NOW + 3);
+
+        assertThat(small.size()).isEqualTo(2);
+        assertThat(small.isRevoked("id-1", CREATED, NOW + 4)).isTrue();
+        assertThat(small.isRevoked("id-2", CREATED, NOW + 4)).isFalse();
+        assertThat(small.isRevoked("id-3", CREATED, NOW + 4)).isTrue();
+    }
+
+    @Test
+    public void dropsTheReferenceThatItSawLeastRecentlyAmongThoseThatItSaw() {
+        RevokedSessions small = new RevokedSessions(2);
+        small.revoke(refOf("id-1"), CREATED, HALF_AN_HOUR, NOW);
+        small.revoke(refOf("id-2"), CREATED, HALF_AN_HOUR, NOW + 1);
+        small.isRevoked("id-2", CREATED, NOW + 2);
+        small.isRevoked("id-1", CREATED, NOW + 3);
+
+        small.revoke(refOf("id-3"), CREATED, HALF_AN_HOUR, NOW + 4);
+
+        assertThat(small.isRevoked("id-1", CREATED, NOW + 5)).isTrue();
+        assertThat(small.isRevoked("id-2", CREATED, NOW + 5)).isFalse();
+    }
+
+    @Test
+    public void keepsAReferenceThatIsStillPresentedWhileManyOtherSessionsEnd() {
+        RevokedSessions small = new RevokedSessions(3);
+        small.revoke(refOf("still-used"), CREATED, HALF_AN_HOUR, NOW);
+
+        for (int i = 1; i <= 50; i++) {
+            small.revoke(refOf("other-" + i), CREATED, HALF_AN_HOUR, NOW + 2L * i);
+            small.isRevoked("still-used", CREATED, NOW + 2L * i + 1);
+        }
+
+        assertThat(small.size()).isEqualTo(3);
+        assertThat(small.isRevoked("still-used", CREATED, NOW + 200)).isTrue();
+        assertThat(small.isRevoked("other-50", CREATED, NOW + 200)).isTrue();
+        assertThat(small.isRevoked("other-1", CREATED, NOW + 200)).isFalse();
+    }
+
+    @Test
+    public void countsASessionThatEndsAgainAsSeen() {
+        RevokedSessions small = new RevokedSessions(2);
+        small.revoke(refOf("id-1"), CREATED, HALF_AN_HOUR, NOW);
+        small.revoke(refOf("id-2"), CREATED, HALF_AN_HOUR, NOW + 1);
+        small.revoke(refOf("id-1"), CREATED, HALF_AN_HOUR, NOW + 2);
+
+        small.revoke(refOf("id-3"), CREATED, HALF_AN_HOUR, NOW + 3);
+
+        assertThat(small.size()).isEqualTo(2);
+        assertThat(small.isRevoked("id-1", CREATED, NOW + 4)).isTrue();
+        assertThat(small.isRevoked("id-2", CREATED, NOW + 4)).isFalse();
+    }
+
+    @Test
+    public void aRequestWithAnotherSessionDoesNotChangeTheOrder() {
+        RevokedSessions small = new RevokedSessions(2);
+        small.revoke(refOf("id-1"), CREATED, HALF_AN_HOUR, NOW);
+        small.revoke(refOf("id-2"), CREATED, HALF_AN_HOUR, NOW + 1);
+        // A new session that a store gave the same ID is not the session that ended.
+        small.isRevoked("id-1", CREATED + 1, NOW + 2);
+
+        small.revoke(refOf("id-3"), CREATED, HALF_AN_HOUR, NOW + 3);
+
+        assertThat(small.isRevoked("id-1", CREATED, NOW + 4)).isFalse();
+        assertThat(small.isRevoked("id-2", CREATED, NOW + 4)).isTrue();
+    }
+
+    @Test
+    public void staysWithinItsLimitWhenSeveralThreadsUseIt() throws InterruptedException {
+        int limit = 50;
+        int threads = 4;
+        int sessionsByThread = 2_000;
+        RevokedSessions small = new RevokedSessions(limit);
+        small.revoke(refOf("still-used"), CREATED, HALF_AN_HOUR, NOW);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        List<Future<?>> tasks = new ArrayList<>();
+
+        for (int thread = 0; thread < threads; thread++) {
+            String prefix = "thread-" + thread + "-";
+            tasks.add(pool.submit(() -> {
+                for (int i = 0; i < sessionsByThread; i++) {
+                    small.revoke(refOf(prefix + i), CREATED, HALF_AN_HOUR, NOW + i);
+                    small.isRevoked("still-used", CREATED, NOW + i);
+                }
+            }));
+        }
+        pool.shutdown();
+
+        assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
+        assertThat(tasks).allSatisfy(task -> assertThatCode(task::get).doesNotThrowAnyException());
+        assertThat(small.size()).isEqualTo(limit);
+        assertThat(small.isRevoked("still-used", CREATED, NOW + sessionsByThread)).isTrue();
     }
 
     @Test

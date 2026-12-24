@@ -93,6 +93,30 @@ public class AuditPublisherTest {
     }
 
     @Test
+    public void aValueOfTheLogLineKeepsNoControlOrFormatCharacterOfUnicode() {
+        // A C1 control, a right-to-left override, the line and paragraph separators, a zero-width space.
+        String value = "a\u009bb\u202ec\u2028d\u2029e\u200bf\ufeffg";
+        // A format character outside the basic plane: U+E0001, as a surrogate pair.
+        String languageTag = "x\uDB40\uDC01y";
+
+        assertThat(AuditPublisher.quoted(value)).isEqualTo("\"a b c d e f g\"");
+        assertThat(AuditPublisher.quoted(languageTag)).isEqualTo("\"x y\"");
+    }
+
+    @Test
+    public void aValueOfTheEventKeepsNoControlOrFormatCharacterOfUnicode() {
+        Map<String, String> properties = new HashMap<>();
+        properties.put("target", "a\u009bb\u202ec\u2028d");
+        properties.put("detail", "e\u0000f\u001bg\u007fh\u0085i\u2029j\u200bk");
+
+        publisher.post(AuditPublisher.SESSION_TERMINATED, properties);
+
+        Event event = posted();
+        assertThat(event.getProperty("target")).isEqualTo("a b c d");
+        assertThat(event.getProperty("detail")).isEqualTo("e f g h i j k");
+    }
+
+    @Test
     public void worksWithoutTheEventService() {
         AuditPublisher alone = new AuditPublisher(() -> null);
 

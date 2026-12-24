@@ -3,11 +3,11 @@ package org.jahia.community.sessionmanager.core;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Queue;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The sessions that an administrator ended, by reference. The servlet filter refuses a session
@@ -19,6 +19,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * The list never compares the clock of this node with a time of another node. It compares the
  * creation time of a session with the creation time of the session that ended: one value, which
  * one clock gave.
+ * <p>
+ * A request reads the list without a lock. A change of the list takes a lock: the end of a
+ * session, and a request with an ended session. Both are rare.
  */
 final class RevokedSessions {
 
@@ -26,7 +29,7 @@ final class RevokedSessions {
     static final long MIN_RETENTION_MS = 24 * 60 * 60 * 1000L;
     /** The longest time, which is also the time for a session with no timeout. */
     static final long MAX_RETENTION_MS = 30 * MIN_RETENTION_MS;
-    /** The most references that one node keeps. Above this limit, the oldest reference goes. */
+    /** The most references that one node keeps. Above this limit, the reference seen least recently goes. */
     static final int MAX_ENTRIES = 100_000;
     /** The time between two removals of the references that passed their retention time. */
     static final long PURGE_INTERVAL_MS = 60_000L;
@@ -36,11 +39,17 @@ final class RevokedSessions {
     private static final Logger LOGGER = LoggerFactory.getLogger(RevokedSessions.class);
 
     private final ConcurrentMap<String, Revocation> revocations = new ConcurrentHashMap<>();
-    /** The references in the order of their arrival, to find the oldest one without a scan. */
-    private final Queue<String> oldestFirst = new ConcurrentLinkedQueue<>();
-    private final AtomicLong nextPurge = new AtomicLong(Long.MIN_VALUE);
+    /** Guards each change of the list, so that the two collections always hold the same references. */
+    private final Object changeLock = new Object();
+    /**
+     * The references, the one that the node saw least recently first. The node sees a reference
+     * when the session ends, and at each request with that session.
+     */
+    private final Set<String> leastRecentlySeenFirst = new LinkedHashSet<>();
     private final LogThrottle fullWarning = new LogThrottle(FULL_WARNING_INTERVAL_MS);
     private final int maxEntries;
+    /** The time of the next removal of the expired references. */
+    private long nextPurge = Long.MIN_VALUE;
 
     RevokedSessions() {
         this(MAX_ENTRIES);
@@ -55,21 +64,21 @@ final class RevokedSessions {
      * @param maxInactiveSeconds  the timeout of that session, zero or less for no timeout
      */
     void revoke(String ref, long sessionCreationTime, int maxInactiveSeconds, long now) {
-        purgeIfDue(now);
         long retentionMs = retentionOf(maxInactiveSeconds);
         Revocation added = new Revocation(sessionCreationTime, retentionMs, now + retentionMs);
-        if (revocations.putIfAbsent(ref, added) != null) {
+        synchronized (changeLock) {
+            purgeIfDue(now);
             revocations.merge(ref, added, Revocation::mergedWith);
-            return;
+            markAsSeen(ref);
+            dropLeastRecentlySeenAboveLimit(now);
         }
-        oldestFirst.add(ref);
-        dropOldestAboveLimit(now);
     }
 
     /**
      * Tells whether the session is one that ended. A session that the node still sees keeps its
-     * reference in the list for a full retention time again, so a session that could not be
-     * removed stays refused for as long as a client uses it.
+     * reference in the list for a full retention time again, and its reference is the last one to
+     * go when the list is full. A session that could not be removed therefore stays refused for
+     * as long as a client uses it.
      *
      * @param creationTime the creation time of the session: a session that started after the
      *                     ended one is a new session, even if a store gave it the same ID
@@ -83,7 +92,12 @@ final class RevokedSessions {
         if (revocation == null || !revocation.covers(creationTime, now)) {
             return false;
         }
-        revocations.computeIfPresent(ref, (key, known) -> known.seenAt(now));
+        synchronized (changeLock) {
+            // Another thread can have dropped the reference since the read above.
+            if (revocations.computeIfPresent(ref, (key, known) -> known.seenAt(now)) != null) {
+                markAsSeen(ref);
+            }
+        }
         return true;
     }
 
@@ -99,24 +113,34 @@ final class RevokedSessions {
         return Math.min(MAX_RETENTION_MS, Math.max(MIN_RETENTION_MS, maxInactiveSeconds * MILLIS_PER_SECOND));
     }
 
-    /** Drops the references that passed their retention time, once in each interval. */
-    private void purgeIfDue(long now) {
-        long due = nextPurge.get();
-        if (now >= due && nextPurge.compareAndSet(due, now + PURGE_INTERVAL_MS)) {
-            revocations.values().removeIf(revocation -> revocation.isExpiredAt(now));
-            oldestFirst.removeIf(ref -> !revocations.containsKey(ref));
-        }
+    /** Moves the reference to the end of the order. The caller holds the lock. */
+    private void markAsSeen(String ref) {
+        leastRecentlySeenFirst.remove(ref);
+        leastRecentlySeenFirst.add(ref);
     }
 
-    private void dropOldestAboveLimit(long now) {
-        while (revocations.size() > maxEntries) {
-            String oldest = oldestFirst.poll();
-            if (oldest == null) {
-                return;
-            }
-            if (revocations.remove(oldest) != null && fullWarning.tryAcquire(now)) {
-                LOGGER.warn("The list of the ended sessions is full ({} references): the oldest reference is dropped,"
-                        + " and this node no longer refuses that session", maxEntries);
+    /**
+     * Drops the references that passed their retention time, once in each interval. The caller
+     * holds the lock.
+     */
+    private void purgeIfDue(long now) {
+        if (now < nextPurge) {
+            return;
+        }
+        nextPurge = now + PURGE_INTERVAL_MS;
+        revocations.values().removeIf(revocation -> revocation.isExpiredAt(now));
+        leastRecentlySeenFirst.removeIf(ref -> !revocations.containsKey(ref));
+    }
+
+    /** The caller holds the lock. */
+    private void dropLeastRecentlySeenAboveLimit(long now) {
+        Iterator<String> leastRecentlySeen = leastRecentlySeenFirst.iterator();
+        while (revocations.size() > maxEntries && leastRecentlySeen.hasNext()) {
+            revocations.remove(leastRecentlySeen.next());
+            leastRecentlySeen.remove();
+            if (fullWarning.tryAcquire(now)) {
+                LOGGER.warn("The list of the ended sessions is full ({} references): the reference that this node saw"
+                        + " least recently is dropped, and this node no longer refuses that session", maxEntries);
             }
         }
     }

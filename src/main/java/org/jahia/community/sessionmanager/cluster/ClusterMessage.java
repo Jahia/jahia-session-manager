@@ -13,6 +13,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -35,8 +36,8 @@ public final class ClusterMessage {
 
     private static final char SEPARATOR = ':';
     private static final Pattern BASE64_URL = Pattern.compile("[A-Za-z0-9_-]*");
-    private static final Pattern TIME = Pattern.compile("\\d{1,18}");
-    private static final Pattern SECONDS = Pattern.compile("-?\\d{1,9}");
+    /** A whole number as {@link Long#toString(long)} writes it. The longest {@code long} has 19 digits. */
+    private static final Pattern WHOLE_NUMBER = Pattern.compile("-?\\d{1,19}");
 
     private final Type type;
     private final Map<Field, String> values;
@@ -48,8 +49,9 @@ public final class ClusterMessage {
 
     /** What a message asks for, with the fields of its text, in their order. */
     public enum Type {
-        /** A node ended this session. Every node refuses it and drops it. */
-        END_SESSION(ClusterChannel.END_SESSION, Field.REF, Field.CREATION_TIME, Field.MAX_INACTIVE_SECONDS),
+        /** The node that the message names ended this session. Every node refuses it and drops it. */
+        END_SESSION(ClusterChannel.END_SESSION, Field.REF, Field.CREATION_TIME, Field.MAX_INACTIVE_SECONDS,
+                Field.NODE),
         /** The node that holds this session ends it. The node that the message names posts the result. */
         REQUEST_END_SESSION(ClusterChannel.REQUEST_END_SESSION, Field.REF, Field.CREATION_TIME,
                 Field.MAX_INACTIVE_SECONDS, Field.NODE, Field.ACTOR, Field.ACTOR_PATH),
@@ -69,8 +71,11 @@ public final class ClusterMessage {
     /** One field of a message, with the rule that its value must follow. */
     private enum Field {
         REF(SessionRefs::isRef),
-        CREATION_TIME(value -> TIME.matcher(value).matches()),
-        MAX_INACTIVE_SECONDS(value -> SECONDS.matcher(value).matches()),
+        /** Any {@code long}: the encoder writes the creation time that the servlet container gives. */
+        CREATION_TIME(value -> wholeNumber(value).isPresent()),
+        /** Any {@code int}: a session can have any timeout, and zero or less means no timeout. */
+        MAX_INACTIVE_SECONDS(value -> wholeNumber(value).stream()
+                .anyMatch(number -> number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE)),
         NODE(value -> value.length() <= MAX_NAME_LENGTH),
         ACTOR(value -> value.length() <= MAX_NAME_LENGTH),
         ACTOR_PATH(value -> value.length() <= MAX_PATH_LENGTH),
@@ -83,10 +88,14 @@ public final class ClusterMessage {
         }
     }
 
-    /** The message of a node that ended a session. */
-    public static String endSession(SessionRecord session) {
+    /**
+     * The message of a node that ended a session.
+     *
+     * @param originNode the node that sends the message
+     */
+    public static String endSession(SessionRecord session, String originNode) {
         return encode(Type.END_SESSION, session.getRef(), Long.toString(session.getCreationTime()),
-                Integer.toString(session.getMaxInactiveSeconds()));
+                Integer.toString(session.getMaxInactiveSeconds()), limit(originNode, MAX_NAME_LENGTH));
     }
 
     /** The message of a node that asks the node of a session to end it. */
@@ -137,7 +146,10 @@ public final class ClusterMessage {
         return Integer.parseInt(values.get(Field.MAX_INACTIVE_SECONDS));
     }
 
-    /** The node that must post the result of a request, or the node that sent the message. */
+    /**
+     * The node that a request names for the session, which posts the result. For the two other
+     * types, the node that sent the message.
+     */
     public String node() {
         return values.get(Field.NODE);
     }
@@ -191,6 +203,21 @@ public final class ClusterMessage {
         } catch (IllegalArgumentException | CharacterCodingException e) {
             // Not a field of this module. The caller logs that it ignores the message, without its text.
             return Optional.empty();
+        }
+    }
+
+    /**
+     * @return the number, or nothing when the text is not a whole number in the range of a {@code long}
+     */
+    private static OptionalLong wholeNumber(String value) {
+        if (!WHOLE_NUMBER.matcher(value).matches()) {
+            return OptionalLong.empty();
+        }
+        try {
+            return OptionalLong.of(Long.parseLong(value));
+        } catch (NumberFormatException e) {
+            // 19 digits can be more than the largest long: the message is not valid.
+            return OptionalLong.empty();
         }
     }
 

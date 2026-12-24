@@ -5,9 +5,9 @@ package org.jahia.community.sessionmanager.audit;
  *
  * @param name          the real user
  * @param path          the local JCR path of the real user, or {@code null} when it is not known
- * @param effectiveUser the account the request runs as, when it is not the real user
+ * @param effectiveUser the account that an elevated request runs as, or {@code null} with no elevation
  * @param sourceIp      the address of the client
- * @param isRoot        {@code true} when the request runs as {@code root} and the real user is {@code root}
+ * @param isRoot        {@code true} when the request runs as {@code root} with no elevation
  */
 public record Actor(String name, String path, String effectiveUser, String sourceIp, boolean isRoot) {
 

@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 /**
  * Posts the security events of the module on the OSGi event bus, for any module that keeps a
  * security log. The topic is {@value #TOPIC_PREFIX} followed by the event type. Every property is
- * a string. An event never holds a session ID, a token, or a request or session object.
+ * a string with no control or format character. An event never holds a session ID, a token, or a
+ * request or session object.
  * <p>
  * The delivery is asynchronous, so a slow consumer never delays the end of a session. With no
  * consumer, the event is lost without an error. The module also writes each event in its own log.
@@ -46,9 +47,12 @@ public class AuditPublisher {
             SESSION_REF, COUNT, OUTCOME, DETAIL, REASON, NODE, TIMESTAMP);
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AuditPublisher.class);
-    private static final Pattern LINE_BREAKS_AND_TABS = Pattern.compile("[\\r\\n\\t]");
-    /** The ASCII control characters, and the other characters that a log reader can take for a line break. */
-    private static final Pattern CONTROL_CHARACTERS = Pattern.compile("[\\p{Cntrl}\\u0085\\u2028\\u2029]");
+    /**
+     * The characters that can break a line or change how a reader shows it: the control characters
+     * of Unicode (C0 and C1), its format characters, such as the right-to-left override, and its line
+     * and paragraph separators.
+     */
+    private static final Pattern UNSAFE_CHARACTERS = Pattern.compile("[\\p{Cc}\\p{Cf}\\u2028\\u2029]");
     private static final Pattern BACKSLASH_OR_QUOTE = Pattern.compile("([\\\\\"])");
 
     private final Supplier<EventAdmin> eventAdmin;
@@ -61,7 +65,7 @@ public class AuditPublisher {
         Map<String, String> clean = new HashMap<>();
         properties.forEach((key, value) -> {
             if (value != null && !value.isEmpty()) {
-                clean.put(key, LINE_BREAKS_AND_TABS.matcher(value).replaceAll(" "));
+                clean.put(key, printable(value));
             }
         });
         if (LOGGER.isInfoEnabled()) {
@@ -96,14 +100,18 @@ public class AuditPublisher {
     }
 
     /**
-     * A value for a log line, between quotes. A value can come from a client: each control
-     * character becomes a space, and a backslash or a quote gets a backslash before it.
+     * A value for a log line, between quotes. A value can come from a client: each control or
+     * format character becomes a space, and a backslash or a quote gets a backslash before it.
      */
     public static String quoted(String value) {
         if (value == null) {
             return "\"\"";
         }
-        String printable = CONTROL_CHARACTERS.matcher(value).replaceAll(" ");
-        return '"' + BACKSLASH_OR_QUOTE.matcher(printable).replaceAll("\\\\$1") + '"';
+        return '"' + BACKSLASH_OR_QUOTE.matcher(printable(value)).replaceAll("\\\\$1") + '"';
+    }
+
+    /** The value with a space in place of each control or format character, for a log line or an event. */
+    private static String printable(String value) {
+        return UNSAFE_CHARACTERS.matcher(value).replaceAll(" ");
     }
 }

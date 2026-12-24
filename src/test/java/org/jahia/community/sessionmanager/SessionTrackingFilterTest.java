@@ -170,6 +170,22 @@ public class SessionTrackingFilterTest {
     }
 
     @Test
+    public void sendsNoErrorOnACommittedResponseAndStillRefusesTheRequest() throws IOException, ServletException {
+        when(session.getId()).thenReturn("id-1");
+        when(manager.isRevoked("id-1", 0L)).thenReturn(true);
+        doThrow(new RuntimeException("boom")).when(session).invalidate();
+        // A servlet container refuses an error on a response that is already committed.
+        when(response.isCommitted()).thenReturn(true);
+        doThrow(new IllegalStateException("committed")).when(response).sendError(anyInt());
+
+        assertThatCode(() -> filter.doFilter(request, response, chain)).doesNotThrowAnyException();
+
+        verify(chain, never()).doFilter(any(), any());
+        verify(response, never()).sendError(anyInt());
+        verify(manager, never()).recordRequest(any(), any(), any());
+    }
+
+    @Test
     public void refusesARequestWithAnEndedSessionEvenWithoutAnHttpResponse() throws IOException, ServletException {
         ServletResponse plain = mock(ServletResponse.class);
         when(session.getId()).thenReturn("id-1");

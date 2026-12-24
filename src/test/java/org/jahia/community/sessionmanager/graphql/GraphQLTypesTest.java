@@ -123,12 +123,45 @@ public class GraphQLTypesTest {
         JahiaUser jdoe = user("jdoe", "/users/jd/oe/jdoe", false);
 
         Actor plain = GraphQLSupport.actor(root, requestFrom("203.0.113.5", null));
-        Actor sameUser = GraphQLSupport.actor(root, requestFrom("203.0.113.5", "root"));
         Actor elevated = GraphQLSupport.actor(root, requestFrom("203.0.113.5", jdoe));
 
-        assertThat(plain.isRoot()).isTrue();
-        assertThat(sameUser.isRoot()).isTrue();
+        assertThat(plain).isEqualTo(new Actor("root", Fixtures.ROOT_KEY, null, "203.0.113.5", true));
         assertThat(elevated).isEqualTo(new Actor("jdoe", "/users/jd/oe/jdoe", "root", "203.0.113.5", false));
+    }
+
+    @Test
+    public void theActorOfAnElevationIsNotRootWhenTheRealUserHasTheNameOfTheRunningUser() {
+        JahiaUser root = user("root", Fixtures.ROOT_KEY, true);
+
+        // The attribute holds a name only: another account can have the name of the running user.
+        Actor actor = GraphQLSupport.actor(root, requestFrom("203.0.113.5", "root"));
+
+        assertThat(actor).isEqualTo(new Actor("root", null, "root", "203.0.113.5", false));
+    }
+
+    @Test
+    public void theActorOfAnElevationIsNotRootWhenTheRealUserIsAUserObjectWithTheSameName() {
+        JahiaUser root = user("root", Fixtures.ROOT_KEY, true);
+        JahiaUser siteUser = user("root", "/sites/acme/users/root", false);
+
+        Actor sameName = GraphQLSupport.actor(root, requestFrom("203.0.113.5", siteUser));
+        Actor sameObject = GraphQLSupport.actor(root, requestFrom("203.0.113.5", root));
+
+        assertThat(sameName).isEqualTo(new Actor("root", "/sites/acme/users/root", "root", "203.0.113.5", false));
+        assertThat(sameObject).isEqualTo(new Actor("root", Fixtures.ROOT_KEY, "root", "203.0.113.5", false));
+    }
+
+    @Test
+    public void theActorOfAnElevationIsNotRootWhenTheRealUserHasAnUnexpectedType() {
+        JahiaUser root = user("root", Fixtures.ROOT_KEY, true);
+
+        Actor unexpectedType = GraphQLSupport.actor(root, requestFrom("203.0.113.5", new StringBuilder("jdoe")));
+        Actor emptyName = GraphQLSupport.actor(root, requestFrom("203.0.113.5", ""));
+
+        // The real user is not known: the event names the running account, and marks the elevation.
+        Actor runningAccount = new Actor("root", Fixtures.ROOT_KEY, "root", "203.0.113.5", false);
+        assertThat(unexpectedType).isEqualTo(runningAccount);
+        assertThat(emptyName).isEqualTo(runningAccount);
     }
 
     @Test

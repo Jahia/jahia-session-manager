@@ -58,15 +58,56 @@ public class SessionManagerClusterMessageTest {
     }
 
     @Test
-    public void endsItsSessionWhenAnotherNodeEndedIt() {
+    public void endsItsSessionAndPostsARelayedEventWhenAnotherNodeEndedIt() {
         SessionRecord held = trackedRecord();
 
-        manager.onClusterMessage(ClusterMessage.endSession(held));
+        manager.onClusterMessage(ClusterMessage.endSession(held, OTHER_NODE));
 
         assertThat(registry.size()).isZero();
         assertThat(cluster.shared).isEmpty();
         assertThat(manager.isRevoked("id-1", CREATED)).isTrue();
-        // The node that received the request of the administrator posts the event, not this one.
+        // The message names no administrator: the event of the other node has the name.
+        Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
+        assertThat(event).containsEntry("relayed", "true").containsEntry("target", "alice")
+                .containsEntry("path", Fixtures.ALICE_KEY).containsEntry("sessionRef", ref)
+                .containsEntry("outcome", "success").containsEntry("node", THIS_NODE)
+                .doesNotContainKey("actor").doesNotContainKey("actorPath").doesNotContainKey("sourceIp");
+        assertThat(event.get("detail")).contains(OTHER_NODE);
+    }
+
+    @Test
+    public void postsARelayedFailureWhenItCannotEndASessionThatAnotherNodeEnded() {
+        SessionRecord held = trackedRecord();
+        when(ender.end(any())).thenReturn(false);
+
+        manager.onClusterMessage(ClusterMessage.endSession(held, OTHER_NODE));
+
+        Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
+        assertThat(event).containsEntry("relayed", "true").containsEntry("outcome", "failure")
+                .containsEntry("sessionRef", ref);
+        assertThat(event.get("detail")).contains(OTHER_NODE).contains("refuses it");
+        assertThat(manager.isRevoked("id-1", CREATED)).isTrue();
+    }
+
+    @Test
+    public void postsNothingForTheEndOfASessionThatItDoesNotHold() {
+        SessionRecord elsewhere = Fixtures.newRecord("elsewhere", Fixtures.BOB, OTHER_NODE, NOW);
+
+        manager.onClusterMessage(ClusterMessage.endSession(elsewhere, OTHER_NODE));
+
+        verify(audit, never()).post(any(), any());
+        verify(ender, never()).end(any());
+        assertThat(manager.isRevoked("elsewhere", elsewhere.getCreationTime())).isTrue();
+    }
+
+    @Test
+    public void postsNoSecondEventForTheEndOfASessionThatItSentItself() {
+        SessionRecord held = trackedRecord();
+
+        manager.onClusterMessage(ClusterMessage.endSession(held, THIS_NODE));
+
+        // The node already posted the event of the administrator when it sent the message.
+        assertThat(registry.size()).isZero();
         verify(audit, never()).post(any(), any());
     }
 
@@ -134,14 +175,32 @@ public class SessionManagerClusterMessageTest {
     }
 
     @Test
-    public void endsASessionThatItAlsoServesAndLeavesTheResultToTheNamedNode() {
+    public void postsARelayedEventWhenItEndsASessionThatARequestNamesAnotherNodeFor() {
         trackedRecord();
         SessionRecord sameSessionOnOtherNode = Fixtures.newRecord("id-1", Fixtures.ALICE, OTHER_NODE, NOW);
 
         manager.onClusterMessage(ClusterMessage.requestEndSession(sameSessionOnOtherNode, REMOTE_ADMIN));
 
         assertThat(registry.size()).isZero();
-        verify(audit, never()).post(any(), any());
+        Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
+        assertThat(event).containsEntry("relayed", "true").containsEntry("actor", "jdoe:with:colons")
+                .containsEntry("actorPath", "/users/jd/oe/jdoe:x").containsEntry("target", "alice")
+                .containsEntry("sessionRef", ref).containsEntry("outcome", "success").containsEntry("node", THIS_NODE);
+        assertThat(event.get("detail")).contains(OTHER_NODE);
+    }
+
+    @Test
+    public void postsARelayedEventWhenItEndsASessionThatARequestNamesAMissingNodeFor() {
+        trackedRecord();
+        SessionRecord sessionOfAMissingNode = Fixtures.newRecord("id-1", Fixtures.ALICE, "no-such-node", NOW);
+
+        manager.onClusterMessage(ClusterMessage.requestEndSession(sessionOfAMissingNode, REMOTE_ADMIN));
+
+        assertThat(registry.size()).isZero();
+        Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
+        assertThat(event).containsEntry("relayed", "true").containsEntry("actor", "jdoe:with:colons")
+                .containsEntry("outcome", "success");
+        assertThat(event.get("detail")).contains("no-such-node");
     }
 
     @Test
@@ -152,7 +211,9 @@ public class SessionManagerClusterMessageTest {
 
         manager.onClusterMessage(ClusterMessage.requestEndSession(sameSessionOnOtherNode, REMOTE_ADMIN));
 
-        assertThat(postedEvent(AuditPublisher.SESSION_TERMINATED)).containsEntry("outcome", "failure");
+        Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
+        assertThat(event).containsEntry("outcome", "failure").containsEntry("relayed", "true");
+        assertThat(event.get("detail")).contains("refuses it").contains(OTHER_NODE);
     }
 
     @Test
@@ -164,6 +225,32 @@ public class SessionManagerClusterMessageTest {
 
         assertThat(manager.listSessions()).extracting(SessionRecord::getUsername).containsExactly("bob");
         assertThat(manager.isRevoked("id-1", CREATED)).isTrue();
+        Map<String, String> event = postedEvent(AuditPublisher.USER_SESSIONS_TERMINATED);
+        assertThat(event).containsEntry("relayed", "true").containsEntry("actor", "jdoe:with:colons")
+                .containsEntry("actorPath", "/users/jd/oe/jdoe:x").containsEntry("target", "alice")
+                .containsEntry("path", Fixtures.ALICE_KEY).containsEntry("count", "1")
+                .containsEntry("outcome", "success").containsEntry("node", THIS_NODE).doesNotContainKey("sourceIp");
+        assertThat(event.get("detail")).contains(OTHER_NODE);
+    }
+
+    @Test
+    public void postsNothingForTheSessionsOfAUserWhenItHoldsNone() {
+        manager.recordRequest(Fixtures.session("id-2", NOW, 1800), Fixtures.BOB, Fixtures.CLIENT);
+
+        manager.onClusterMessage(ClusterMessage.endUserSessions(Fixtures.ALICE_KEY, OTHER_NODE, REMOTE_ADMIN));
+
+        assertThat(registry.size()).isEqualTo(1);
+        verify(audit, never()).post(any(), any());
+    }
+
+    @Test
+    public void postsNoSecondEventForItsOwnRequestToEndTheSessionsOfAUser() {
+        trackedRecord();
+
+        manager.onClusterMessage(ClusterMessage.endUserSessions(Fixtures.ALICE_KEY, THIS_NODE, REMOTE_ADMIN));
+
+        // The node already posted the event of the administrator when it sent the message.
+        assertThat(registry.size()).isZero();
         verify(audit, never()).post(any(), any());
     }
 

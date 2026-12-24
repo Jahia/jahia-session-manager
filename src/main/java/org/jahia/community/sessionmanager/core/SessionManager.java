@@ -42,8 +42,12 @@ public class SessionManager {
     static final long FULL_WARNING_INTERVAL_MS = 10 * 60 * 1000L;
     private static final String DETAIL_NOT_REMOVED = "the session could not be removed: this node refuses it at its "
             + "next request";
+    private static final String DETAIL_AT_REQUEST = "at the request of another cluster node";
     private static final String DETAIL_ROOT_ONLY = "only root can end a session of root";
     private static final String DETAIL_ROOT_UNKNOWN = "the module could not check whether the user is root";
+
+    /** The administrator of a message that names none: the event of the node that sent it has the name. */
+    private static final Actor NOT_NAMED = Actor.relayed(null, null);
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SessionManager.class);
 
@@ -217,7 +221,7 @@ public class SessionManager {
         // Refuse the session first: this node then refuses it even if the session cannot be removed.
         revoke(sessionRecord);
         // Another node can serve the same session: it must refuse it too.
-        boolean told = broadcast(ClusterMessage.endSession(sessionRecord));
+        boolean told = broadcast(ClusterMessage.endSession(sessionRecord, node));
         boolean ended = endLocal(tracked);
         String detail = null;
         if (!ended) {
@@ -247,21 +251,36 @@ public class SessionManager {
         try {
             return invalidator.isRootUser(userKey) ? Optional.of(DETAIL_ROOT_ONLY) : Optional.empty();
         } catch (RuntimeException e) {
-            // Without an answer, the user can be root: refuse.
-            LOGGER.warn("Cannot check whether a user is root, the action is refused: {}", e.getClass().getName());
+            // Without an answer, the user can be root: refuse. The message can carry a path: log the class only.
+            Throwable fault = e.getCause() == null ? e : e.getCause();
+            LOGGER.warn("Cannot check whether a user is root, the action is refused: {}", fault.getClass().getName());
             return Optional.of(DETAIL_ROOT_UNKNOWN);
         }
     }
 
-    /** Another node ended a session: refuse it here too, and drop it from the list. */
+    /**
+     * A node ended a session: refuse it here too. When this node also holds the session, it ends
+     * the session and posts what it did. The message names no administrator.
+     */
     private void onSessionEnded(ClusterMessage message) {
         revoked.revoke(message.ref(), message.creationTime(), message.maxInactiveSeconds(), clock.getAsLong());
-        registry.findByRef(message.ref()).ifPresent(this::endLocal);
+        Optional<Tracked> tracked = registry.findByRef(message.ref());
+        if (tracked.isEmpty()) {
+            return;
+        }
+        boolean ended = endLocal(tracked.get());
+        // The node that sent the message already posted the event of the administrator.
+        if (!node.equals(message.node())) {
+            String sender = "cluster node " + message.node() + " ended the session, which this node also held";
+            auditSession(NOT_NAMED, true, tracked.get().getRecord(), ended ? OUTCOME_SUCCESS : OUTCOME_FAILURE,
+                    ended ? sender : sender + "; " + DETAIL_NOT_REMOVED);
+        }
     }
 
     /**
      * Another node asks the node that holds a session to end it. Every node refuses the session.
-     * The node that the message names posts the result, so that each request has one result.
+     * The node that the message names posts the result, so that each request has one result. Each
+     * other node that also holds the session ends it, and posts what it did.
      */
     private void onEndRequested(ClusterMessage message) {
         String ref = message.ref();
@@ -275,34 +294,34 @@ public class SessionManager {
             return;
         }
         boolean ended = endLocal(tracked.get());
-        // A failure is always posted. A success is posted once, by the node that the message names.
-        if (isNamed || !ended) {
-            auditSession(message.actor(), true, tracked.get().getRecord(), ended ? OUTCOME_SUCCESS : OUTCOME_FAILURE,
-                    ended ? "at the request of another cluster node" : DETAIL_NOT_REMOVED);
-        }
+        String result = ended ? DETAIL_AT_REQUEST : DETAIL_NOT_REMOVED;
+        auditSession(message.actor(), true, tracked.get().getRecord(), ended ? OUTCOME_SUCCESS : OUTCOME_FAILURE,
+                isNamed ? result : result + "; the request names node " + message.node() + " for the session");
     }
 
     /**
      * Another node ends all the sessions of a user: this node ends each session of that user that
-     * it holds now. It compares no time, because the clock of the sender can differ from its own.
+     * it holds now, and posts what it did. It compares no time, because the clock of the sender
+     * can differ from its own.
      */
     private void onUserSessionsEnded(ClusterMessage message) {
         String userKey = message.userKey();
         List<Tracked> held = registry.findByUser(userKey);
-        if (endAll(held)) {
-            return;
-        }
-        if (LOGGER.isErrorEnabled()) {
+        boolean allEnded = endAll(held);
+        if (!allEnded && LOGGER.isErrorEnabled()) {
             LOGGER.error("This node could not end every session of {} at the request of another node",
                     AuditPublisher.quoted(userKey));
         }
-        // The node of the administrator already posted the failure of its own sessions.
-        if (!node.equals(message.node())) {
-            UserIdentity user = new UserIdentity(userKey, held.get(0).getRecord().getUsername());
-            auditUser(message.actor(), true, user, held.size(), OUTCOME_FAILURE,
-                    "this node could not remove every session at the request of another cluster node: it refuses "
-                            + "them at their next request");
+        // A node that held no session has nothing to post. The node of the administrator already
+        // posted the result for its own sessions.
+        if (held.isEmpty() || node.equals(message.node())) {
+            return;
         }
+        UserIdentity user = new UserIdentity(userKey, held.get(0).getRecord().getUsername());
+        auditUser(message.actor(), true, user, held.size(), allEnded ? OUTCOME_SUCCESS : OUTCOME_FAILURE, allEnded
+                ? "at the request of cluster node " + message.node()
+                : "this node could not remove every session at the request of another cluster node: it refuses "
+                        + "them at their next request");
     }
 
     private Status userStatus(boolean marked, boolean told, boolean allEnded, int known) {
@@ -465,12 +484,12 @@ public class SessionManager {
     }
 
     /**
-     * @param relayed {@code true} on a node that acts for another node: the name of the
-     *                administrator then comes from a cluster message, and not from a request
+     * @param relayed {@code true} on a node that acts on a cluster message, and not on a request:
+     *                the name of the administrator then comes from the message, when it has one
      */
     private Map<String, String> baseEvent(Actor actor, boolean relayed) {
         Map<String, String> event = new HashMap<>();
-        event.put(AuditPublisher.ACTOR, actor.name());
+        putIfKnown(event, AuditPublisher.ACTOR, actor.name());
         putIfKnown(event, AuditPublisher.ACTOR_PATH, actor.path());
         putIfKnown(event, AuditPublisher.EFFECTIVE_USER, actor.effectiveUser());
         putIfKnown(event, AuditPublisher.SOURCE_IP, actor.sourceIp());

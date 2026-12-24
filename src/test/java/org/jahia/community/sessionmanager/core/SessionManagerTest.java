@@ -142,6 +142,7 @@ public class SessionManagerTest {
         assertThat(sentMessage().ref()).isEqualTo(ref);
         assertThat(sentMessage().creationTime()).isEqualTo(CREATED);
         assertThat(sentMessage().maxInactiveSeconds()).isEqualTo(1800);
+        assertThat(sentMessage().node()).isEqualTo("node-a");
         Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
         assertThat(event).containsEntry("actor", "root").containsEntry("actorPath", "/users/root")
                 .containsEntry("target", "alice").doesNotContainKey("relayed")
@@ -198,7 +199,7 @@ public class SessionManagerTest {
     public void refusesASessionThatAnotherNodeEndedEvenBeforeItRecordedIt() {
         SessionRecord ended = Fixtures.newRecord("not-seen-yet", Fixtures.BOB, "node-b", NOW);
 
-        manager.onClusterMessage(ClusterMessage.endSession(ended));
+        manager.onClusterMessage(ClusterMessage.endSession(ended, "node-b"));
 
         assertThat(manager.isRevoked("not-seen-yet", ended.getCreationTime())).isTrue();
     }

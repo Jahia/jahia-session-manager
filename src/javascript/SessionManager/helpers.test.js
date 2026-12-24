@@ -1,4 +1,4 @@
-import {countByUser, filterSessions, formatDateTime, resultMessageKey, summarizeUserAgent} from './helpers';
+import {countByUser, errorMessage, filterSessions, formatDateTime, resultMessageKey, summarizeUserAgent} from './helpers';
 
 describe('summarizeUserAgent', () => {
     test('names Firefox on Linux', () => {
@@ -84,5 +84,16 @@ describe('resultMessageKey', () => {
         expect(resultMessageKey('NOT_FOUND')).toBe('result.notFound');
         expect(resultMessageKey('FAILED')).toBe('result.failed');
         expect(resultMessageKey(undefined)).toBe('result.failed');
+    });
+});
+
+describe('errorMessage', () => {
+    test('gives the message of an error', () => {
+        expect(errorMessage(new Error('Permission denied'))).toBe('Permission denied');
+    });
+
+    test('gives a text for a value that is not an error', () => {
+        expect(errorMessage('403')).toBe('403');
+        expect(errorMessage(undefined)).toBe('undefined');
     });
 });

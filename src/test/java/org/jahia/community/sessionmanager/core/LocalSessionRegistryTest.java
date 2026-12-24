@@ -14,37 +14,38 @@ public class LocalSessionRegistryTest {
 
     @Test
     public void recordsTheFirstRequestOfASession() {
-        SessionRecord record = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true).getRecord();
+        SessionRecord sessionRecord = registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true)
+                .getRecord();
 
-        assertThat(record.getRef()).isEqualTo(SessionRefs.refOf("id-1"));
-        assertThat(record.getUserKey()).isEqualTo(Fixtures.ALICE_KEY);
-        assertThat(record.getUsername()).isEqualTo("alice");
-        assertThat(record.getCreationTime()).isEqualTo(1_000L);
-        assertThat(record.getLastAccessTime()).isEqualTo(2_000L);
-        assertThat(record.getSourceIp()).isEqualTo("192.0.2.10");
-        assertThat(record.getNode()).isEqualTo("node-a");
+        assertThat(sessionRecord.getRef()).isEqualTo(SessionRefs.refOf("id-1"));
+        assertThat(sessionRecord.getUserKey()).isEqualTo(Fixtures.ALICE_KEY);
+        assertThat(sessionRecord.getUsername()).isEqualTo("alice");
+        assertThat(sessionRecord.getCreationTime()).isEqualTo(1_000L);
+        assertThat(sessionRecord.getLastAccessTime()).isEqualTo(2_000L);
+        assertThat(sessionRecord.getSourceIp()).isEqualTo("192.0.2.10");
+        assertThat(sessionRecord.getNode()).isEqualTo("node-a");
     }
 
     @Test
     public void updatesTheLastAccessAndTheClientAtEachRequest() {
         registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
+        ClientInfo otherClient = new ClientInfo("198.51.100.7", "other");
 
-        SessionRecord record = registry.track(session, Fixtures.ALICE, new ClientInfo("198.51.100.7", "other"), 3_000L, true)
-                .getRecord();
+        SessionRecord sessionRecord = registry.track(session, Fixtures.ALICE, otherClient, 3_000L, true).getRecord();
 
         assertThat(registry.size()).isEqualTo(1);
-        assertThat(record.getLastAccessTime()).isEqualTo(3_000L);
-        assertThat(record.getSourceIp()).isEqualTo("198.51.100.7");
+        assertThat(sessionRecord.getLastAccessTime()).isEqualTo(3_000L);
+        assertThat(sessionRecord.getSourceIp()).isEqualTo("198.51.100.7");
     }
 
     @Test
     public void startsANewRecordWhenTheUserOfTheSessionChanges() {
         registry.track(session, Fixtures.ALICE, Fixtures.CLIENT, 2_000L, true);
 
-        SessionRecord record = registry.track(session, Fixtures.BOB, Fixtures.CLIENT, 3_000L, true).getRecord();
+        SessionRecord sessionRecord = registry.track(session, Fixtures.BOB, Fixtures.CLIENT, 3_000L, true).getRecord();
 
         assertThat(registry.size()).isEqualTo(1);
-        assertThat(record.getUsername()).isEqualTo("bob");
+        assertThat(sessionRecord.getUsername()).isEqualTo("bob");
     }
 
     @Test

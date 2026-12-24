@@ -1,0 +1,35 @@
+services:
+    jahia:
+        image: '${JAHIA_IMAGE}'
+        container_name: jahia
+        ports:
+            - '${JAHIA_HOST_PORT:-8080}:8080'
+            - '${JAHIA_DEBUG_HOST_PORT:-8000}:8000'
+        environment:
+            - SUPER_USER_PASSWORD=${SUPER_USER_PASSWORD}
+            - JAHIA_LICENSE=${JAHIA_LICENSE}
+            - JPDA=true
+            # One node in cluster mode: Jahia then provides Hazelcast, and the module shares its
+            # session list through it, as on a real cluster.
+            - CLUSTER_ENABLED=true
+        extra_hosts:
+            - jahia:127.0.0.1
+        networks:
+            - stack
+    cypress:
+        image: '${TESTS_IMAGE}'
+        # https://github.com/cypress-io/cypress/issues/350
+        ipc: host
+        container_name: cypress
+        depends_on:
+            - jahia
+        environment:
+            - MANIFEST=${MANIFEST}
+            - SUPER_USER_PASSWORD=${SUPER_USER_PASSWORD}
+            - JAHIA_URL=http://jahia:8080
+            - NEXUS_USERNAME=${NEXUS_USERNAME}
+            - NEXUS_PASSWORD=${NEXUS_PASSWORD}
+        networks:
+            - stack
+networks:
+    stack:

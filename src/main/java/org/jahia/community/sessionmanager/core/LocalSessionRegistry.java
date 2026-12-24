@@ -1,13 +1,11 @@
 package org.jahia.community.sessionmanager.core;
 
 import javax.servlet.http.HttpSession;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
 
 /**
  * The sessions of signed-in users that this node served. The session ID is the key of the map and
@@ -38,14 +36,14 @@ public class LocalSessionRegistry {
         HttpSession held = holdSession ? session : null;
         purgeIfDue(now);
         return sessions.compute(id, (key, known) -> {
-            if (known != null && known.getRecord().getUserKey().equals(user.getUserKey())) {
+            if (known != null && known.getRecord().getUserKey().equals(user.userKey())) {
                 return known.seenAt(now, client, session.getMaxInactiveInterval(), held);
             }
-            SessionRecord record = SessionRecord.builder().ref(SessionRefs.refOf(id)).userKey(user.getUserKey())
-                    .username(user.getUsername()).creationTime(session.getCreationTime()).lastAccessTime(now)
-                    .maxInactiveSeconds(session.getMaxInactiveInterval()).sourceIp(client.getSourceIp())
-                    .userAgent(client.getUserAgent()).node(node).build();
-            return new Tracked(id, held, record, 0L);
+            SessionRecord sessionRecord = SessionRecord.builder().ref(SessionRefs.refOf(id)).userKey(user.userKey())
+                    .username(user.username()).creationTime(session.getCreationTime()).lastAccessTime(now)
+                    .maxInactiveSeconds(session.getMaxInactiveInterval()).sourceIp(client.sourceIp())
+                    .userAgent(client.userAgent()).node(node).build();
+            return new Tracked(id, held, sessionRecord, 0L);
         });
     }
 
@@ -79,7 +77,7 @@ public class LocalSessionRegistry {
     /** Lists the sessions, and drops the sessions that passed their timeout. */
     public List<SessionRecord> list(long now) {
         sessions.values().removeIf(tracked -> tracked.getRecord().isExpiredAt(now));
-        return sessions.values().stream().map(Tracked::getRecord).collect(Collectors.toList());
+        return sessions.values().stream().map(Tracked::getRecord).toList();
     }
 
     public Optional<Tracked> findByRef(String ref) {
@@ -87,8 +85,8 @@ public class LocalSessionRegistry {
     }
 
     public List<Tracked> findByUser(String userKey) {
-        return new ArrayList<>(sessions.values().stream()
-                .filter(tracked -> tracked.getRecord().getUserKey().equals(userKey)).collect(Collectors.toList()));
+        return sessions.values().stream().filter(tracked -> tracked.getRecord().getUserKey().equals(userKey))
+                .toList();
     }
 
     /** Drops the sessions that passed their timeout, once in each interval: no event tells every end. */
@@ -107,23 +105,24 @@ public class LocalSessionRegistry {
     public static final class Tracked {
         private final String id;
         private final HttpSession session;
-        private final SessionRecord record;
+        private final SessionRecord sessionRecord;
         private final long publishedAt;
 
-        Tracked(String id, HttpSession session, SessionRecord record, long publishedAt) {
+        Tracked(String id, HttpSession session, SessionRecord sessionRecord, long publishedAt) {
             this.id = id;
             this.session = session;
-            this.record = record;
+            this.sessionRecord = sessionRecord;
             this.publishedAt = publishedAt;
         }
 
         Tracked seenAt(long now, ClientInfo client, int maxInactiveSeconds, HttpSession held) {
-            return new Tracked(id, held,
-                    record.seenAt(now, client.getSourceIp(), client.getUserAgent(), maxInactiveSeconds), publishedAt);
+            SessionRecord seen = sessionRecord.seenAt(now, client.sourceIp(), client.userAgent(),
+                    maxInactiveSeconds);
+            return new Tracked(id, held, seen, publishedAt);
         }
 
         Tracked publishedAt(long now) {
-            return new Tracked(id, session, record, now);
+            return new Tracked(id, session, sessionRecord, now);
         }
 
         /** The session ID. Never show, log or send it. */
@@ -137,7 +136,7 @@ public class LocalSessionRegistry {
         }
 
         public SessionRecord getRecord() {
-            return record;
+            return sessionRecord;
         }
 
         public long getPublishedAt() {

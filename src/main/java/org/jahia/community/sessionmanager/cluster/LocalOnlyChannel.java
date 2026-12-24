@@ -14,7 +14,7 @@ public final class LocalOnlyChannel implements ClusterChannel {
     }
 
     @Override
-    public void publish(SessionRecord record) {
+    public void publish(SessionRecord sessionRecord) {
         // No other node.
     }
 

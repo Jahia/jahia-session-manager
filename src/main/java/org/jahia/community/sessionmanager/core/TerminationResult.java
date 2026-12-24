@@ -1,7 +1,12 @@
 package org.jahia.community.sessionmanager.core;
 
-/** The result of a request to end sessions. */
-public final class TerminationResult {
+/**
+ * The result of a request to end sessions.
+ *
+ * @param status what happened
+ * @param count  the number of sessions that the module knew for this request
+ */
+public record TerminationResult(Status status, int count) {
 
     /** What happened. */
     public enum Status {
@@ -18,22 +23,5 @@ public final class TerminationResult {
         NOT_FOUND,
         /** The session exists, but the server could not end it. */
         FAILED
-    }
-
-    private final Status status;
-    private final int count;
-
-    public TerminationResult(Status status, int count) {
-        this.status = status;
-        this.count = count;
-    }
-
-    public Status getStatus() {
-        return status;
-    }
-
-    /** The number of sessions that the module knew for this request. */
-    public int getCount() {
-        return count;
     }
 }

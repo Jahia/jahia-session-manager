@@ -19,7 +19,7 @@ public class GraphQLTypesTest {
 
     @Test
     public void aSessionShowsItsRefAndIsoTimesAndNoSessionId() {
-        GqlSession session = new GqlSession(Fixtures.record("id-1", Fixtures.ALICE, "node-a", 5_000L), true);
+        GqlSession session = new GqlSession(Fixtures.newRecord("id-1", Fixtures.ALICE, "node-a", 5_000L), true);
 
         assertThat(session.getRef()).isEqualTo(SessionRefs.refOf("id-1"));
         assertThat(session.getUserKey()).isEqualTo(Fixtures.ALICE_KEY);
@@ -66,6 +66,7 @@ public class GraphQLTypesTest {
     @Test
     public void theMutationRefusesInvalidArgumentsBeforeItReachesTheService() {
         SessionManagerMutation mutation = new SessionManagerMutation();
+        String tooLongKey = "/" + "a".repeat(2_000);
 
         assertThatThrownBy(() -> mutation.terminateSession("JSESSIONID-value", null))
                 .isInstanceOf(DataFetchingException.class);
@@ -73,7 +74,7 @@ public class GraphQLTypesTest {
                 .isInstanceOf(DataFetchingException.class);
         assertThatThrownBy(() -> mutation.terminateUserSessions(null, null))
                 .isInstanceOf(DataFetchingException.class);
-        assertThatThrownBy(() -> mutation.terminateUserSessions("/" + "a".repeat(2_000), null))
+        assertThatThrownBy(() -> mutation.terminateUserSessions(tooLongKey, null))
                 .isInstanceOf(DataFetchingException.class);
     }
 

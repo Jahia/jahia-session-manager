@@ -49,6 +49,11 @@ $success: #14532d; // 9.6:1 on white
     color: $muted;
 }
 
+// An output element is inline by default: the count keeps the layout of a paragraph.
+.count {
+    display: block;
+}
+
 .coverage {
     padding: 8px 12px;
     border-left: 4px solid $focus;

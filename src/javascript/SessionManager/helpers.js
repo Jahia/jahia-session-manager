@@ -70,3 +70,6 @@ export const resultMessageKey = status => {
         default: return 'result.failed';
     }
 };
+
+/** The message of an error, for the console. A promise can reject with a value that is not an error. */
+export const errorMessage = error => (error instanceof Error ? error.message : String(error));

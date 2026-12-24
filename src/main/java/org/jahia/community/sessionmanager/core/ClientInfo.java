@@ -2,17 +2,19 @@ package org.jahia.community.sessionmanager.core;
 
 import javax.servlet.http.HttpServletRequest;
 
-/** Where a request comes from: the address of the client and its user agent. */
-public final class ClientInfo {
+/**
+ * Where a request comes from.
+ *
+ * @param sourceIp  the address of the client, never {@code null}
+ * @param userAgent the user agent of the client, with printable characters only and a limited length
+ */
+public record ClientInfo(String sourceIp, String userAgent) {
 
     static final int MAX_USER_AGENT_LENGTH = 256;
 
-    private final String sourceIp;
-    private final String userAgent;
-
-    public ClientInfo(String sourceIp, String userAgent) {
-        this.sourceIp = sourceIp == null ? "" : sourceIp;
-        this.userAgent = sanitize(userAgent);
+    public ClientInfo {
+        sourceIp = sourceIp == null ? "" : sourceIp;
+        userAgent = sanitize(userAgent);
     }
 
     /**
@@ -35,13 +37,5 @@ public final class ClientInfo {
             clean.append(c < ' ' || c == 0x7f ? ' ' : c);
         }
         return clean.toString();
-    }
-
-    public String getSourceIp() {
-        return sourceIp;
-    }
-
-    public String getUserAgent() {
-        return userAgent;
     }
 }

@@ -7,13 +7,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class SessionRecordTest {
 
-    private final SessionRecord record = Fixtures.record("id-1", Fixtures.ALICE, "node-a", 5_000L);
+    private final SessionRecord sessionRecord = Fixtures.newRecord("id-1", Fixtures.ALICE, "node-a", 5_000L);
 
     @Test
     public void decodesWhatItEncodes() {
-        SessionRecord decoded = SessionRecord.decode(record.encode());
+        SessionRecord decoded = SessionRecord.decode(sessionRecord.encode());
 
-        assertThat(decoded).usingRecursiveComparison().isEqualTo(record);
+        assertThat(decoded).usingRecursiveComparison().isEqualTo(sessionRecord);
     }
 
     @Test
@@ -42,41 +42,42 @@ public class SessionRecordTest {
         assertThat(SessionRecord.decode(null)).isNull();
         assertThat(SessionRecord.decode("")).isNull();
         assertThat(SessionRecord.decode("not\u001fa\u001frecord")).isNull();
-        assertThat(SessionRecord.decode(record.encode().replace("5000", "soon"))).isNull();
-        assertThat(SessionRecord.decode(record.encode().replace(record.getRef(), "no-ref"))).isNull();
+        assertThat(SessionRecord.decode(sessionRecord.encode().replace("5000", "soon"))).isNull();
+        assertThat(SessionRecord.decode(sessionRecord.encode().replace(sessionRecord.getRef(), "no-ref"))).isNull();
     }
 
     @Test
     public void expiresAfterItsIdleTimeout() {
         // Last access at 5 s, timeout of 1800 s.
-        assertThat(record.isExpiredAt(5_000L + 1_800_000L)).isFalse();
-        assertThat(record.isExpiredAt(5_000L + 1_800_001L)).isTrue();
+        assertThat(sessionRecord.isExpiredAt(5_000L + 1_800_000L)).isFalse();
+        assertThat(sessionRecord.isExpiredAt(5_000L + 1_800_001L)).isTrue();
     }
 
     @Test
     public void neverExpiresWithoutATimeout() {
-        SessionRecord noTimeout = record.seenAt(5_000L, "", "", 0);
+        SessionRecord noTimeout = sessionRecord.seenAt(5_000L, "", "", 0);
 
         assertThat(noTimeout.isExpiredAt(Long.MAX_VALUE)).isFalse();
     }
 
     @Test
     public void seenAtReturnsACopyAndLeavesTheOriginalUnchanged() {
-        SessionRecord later = record.seenAt(9_000L, "198.51.100.7", "other", 60);
+        SessionRecord later = sessionRecord.seenAt(9_000L, "198.51.100.7", "other", 60);
 
         assertThat(later.getLastAccessTime()).isEqualTo(9_000L);
         assertThat(later.getSourceIp()).isEqualTo("198.51.100.7");
         assertThat(later.getMaxInactiveSeconds()).isEqualTo(60);
-        assertThat(later.getCreationTime()).isEqualTo(record.getCreationTime());
-        assertThat(record.getLastAccessTime()).isEqualTo(5_000L);
-        assertThat(record.getSourceIp()).isEqualTo("192.0.2.10");
+        assertThat(later.getCreationTime()).isEqualTo(sessionRecord.getCreationTime());
+        assertThat(sessionRecord.getLastAccessTime()).isEqualTo(5_000L);
+        assertThat(sessionRecord.getSourceIp()).isEqualTo("192.0.2.10");
     }
 
     @Test
     public void requiresARefAndAUserKey() {
-        assertThatThrownBy(() -> SessionRecord.builder().userKey("/users/x").build())
-                .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> SessionRecord.builder().ref(SessionRefs.refOf("id")).build())
-                .isInstanceOf(NullPointerException.class);
+        SessionRecord.Builder withoutRef = SessionRecord.builder().userKey("/users/x");
+        SessionRecord.Builder withoutUserKey = SessionRecord.builder().ref(SessionRefs.refOf("id"));
+
+        assertThatThrownBy(withoutRef::build).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(withoutUserKey::build).isInstanceOf(NullPointerException.class);
     }
 }

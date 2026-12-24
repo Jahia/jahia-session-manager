@@ -22,7 +22,7 @@ public interface ClusterChannel {
     boolean isClusterWide();
 
     /** Adds or updates a session in the shared list. */
-    void publish(SessionRecord record);
+    void publish(SessionRecord sessionRecord);
 
     /** Removes a session from the shared list. */
     void retract(String ref);

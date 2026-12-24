@@ -20,8 +20,8 @@ public class ClientInfoTest {
 
         ClientInfo client = ClientInfo.of(request);
 
-        assertThat(client.getSourceIp()).isEqualTo("192.0.2.10");
-        assertThat(client.getUserAgent()).isEqualTo("agent");
+        assertThat(client.sourceIp()).isEqualTo("192.0.2.10");
+        assertThat(client.userAgent()).isEqualTo("agent");
         verify(request, never()).getHeader("X-Forwarded-For");
     }
 
@@ -29,21 +29,21 @@ public class ClientInfoTest {
     public void replacesControlCharactersOfTheUserAgent() {
         ClientInfo client = new ClientInfo("192.0.2.10", "a\r\nb\tc\u007fd");
 
-        assertThat(client.getUserAgent()).isEqualTo("a  b c d");
+        assertThat(client.userAgent()).isEqualTo("a  b c d");
     }
 
     @Test
     public void limitsTheLengthOfTheUserAgent() {
         ClientInfo client = new ClientInfo("192.0.2.10", "x".repeat(5_000));
 
-        assertThat(client.getUserAgent()).hasSize(ClientInfo.MAX_USER_AGENT_LENGTH);
+        assertThat(client.userAgent()).hasSize(ClientInfo.MAX_USER_AGENT_LENGTH);
     }
 
     @Test
     public void acceptsMissingValues() {
         ClientInfo client = new ClientInfo(null, null);
 
-        assertThat(client.getSourceIp()).isEmpty();
-        assertThat(client.getUserAgent()).isEmpty();
+        assertThat(client.sourceIp()).isEmpty();
+        assertThat(client.userAgent()).isEmpty();
     }
 }

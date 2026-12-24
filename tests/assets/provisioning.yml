@@ -1,0 +1,4 @@
+# The module needs graphql-dxm-provider and app-shell 4.1. The Jahia image provides both, so the
+# tests install nothing else: they run against the versions that the image ships.
+- karafCommand: "log:log 'START - provisioning of the jahia-session-manager tests'"
+- karafCommand: "log:log 'END - provisioning of the jahia-session-manager tests'"

@@ -60,6 +60,37 @@ describe('ConfirmDialog', () => {
         expect(onConfirm).not.toHaveBeenCalled();
     });
 
+    test('cancels with Escape when the focus is outside the dialog', () => {
+        const {onCancel} = renderDialog();
+        screen.getByText('dialog.cancel').blur();
+        fireEvent.keyDown(document.body, {key: 'Escape'});
+        expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    test('brings the focus back into the dialog with Tab when the focus is outside', () => {
+        renderDialog();
+        screen.getByText('dialog.cancel').blur();
+        fireEvent.keyDown(document.body, {key: 'Tab'});
+        expect(screen.getByText('dialog.cancel')).toHaveFocus();
+    });
+
+    test('ignores the other keys', () => {
+        const {onCancel, onConfirm} = renderDialog();
+        fireEvent.keyDown(screen.getByRole('alertdialog'), {key: 'a'});
+        expect(onCancel).not.toHaveBeenCalled();
+        expect(onConfirm).not.toHaveBeenCalled();
+        expect(screen.getByText('dialog.cancel')).toHaveFocus();
+    });
+
+    test('stops listening to the keyboard when it closes', () => {
+        const onCancel = vi.fn();
+        const props = {confirmLabel: 'ok', message: 'm', title: 't', onCancel, onConfirm: vi.fn()};
+        const {rerender} = render(<ConfirmDialog isOpen {...props}/>);
+        rerender(<ConfirmDialog isOpen={false} {...props}/>);
+        fireEvent.keyDown(document.body, {key: 'Escape'});
+        expect(onCancel).not.toHaveBeenCalled();
+    });
+
     test('confirms with the confirm button', () => {
         const {onConfirm} = renderDialog();
         fireEvent.click(screen.getByText('End session'));

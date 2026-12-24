@@ -10,7 +10,6 @@ import org.jahia.modules.graphql.provider.dxm.security.GraphQLRequiresPermission
 
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Collectors;
 
 /** The queries of the module. */
 @GraphQLName("SessionManagerQuery")
@@ -28,9 +27,10 @@ public class SessionManagerQuery {
         String currentRef = GraphQLSupport.currentRef(GraphQLSupport.request(environment));
         String filter = user == null ? "" : user.trim().toLowerCase(Locale.ROOT);
         return GraphQLSupport.manager().listSessions().stream()
-                .filter(record -> filter.isEmpty() || record.getUsername().toLowerCase(Locale.ROOT).contains(filter))
-                .map(record -> new GqlSession(record, record.getRef().equals(currentRef)))
-                .collect(Collectors.toList());
+                .filter(sessionRecord -> filter.isEmpty()
+                        || sessionRecord.getUsername().toLowerCase(Locale.ROOT).contains(filter))
+                .map(sessionRecord -> new GqlSession(sessionRecord, sessionRecord.getRef().equals(currentRef)))
+                .toList();
     }
 
     @GraphQLField

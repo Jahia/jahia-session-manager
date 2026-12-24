@@ -7,6 +7,8 @@
     "loading": "Chargement des sessions.",
     "loadError": "Erreur : le serveur n'a pas renvoyé les sessions.",
     "empty": "Aucune session ne correspond.",
+    "count": "{{count}} session affichée, sur {{total}}.",
+    "count_plural": "{{count}} sessions affichées, sur {{total}}.",
     "count_one": "{{count}} session affichée, sur {{total}}.",
     "count_other": "{{count}} sessions affichées, sur {{total}}."
   },
@@ -32,6 +34,8 @@
     "refresh": "Actualiser",
     "endSession": "Terminer la session",
     "endSessionOf": "Terminer la session de {{user}} depuis {{address}}",
+    "endAllSessions": "Terminer toutes les sessions de l'utilisateur ({{count}})",
+    "endAllSessions_plural": "Terminer toutes les sessions de l'utilisateur ({{count}})",
     "endAllSessions_one": "Terminer toutes les sessions de l'utilisateur ({{count}})",
     "endAllSessions_other": "Terminer toutes les sessions de l'utilisateur ({{count}})",
     "endAllSessionsOf": "Terminer toutes les sessions de {{user}}"

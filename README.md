@@ -90,6 +90,13 @@ administration.
 Each field of the GraphQL API requires `sessionManagerAdmin`. The `root` user has every permission.
 Give the role to each other administrator who needs the page.
 
+The role `server-administrator` of Jahia does not give `sessionManagerAdmin`. A server administrator
+who is not `root` gets "Permission denied" from the API until a person gives the role of the module.
+
+The module has no check of its own against a cross-site request. Jahia refuses a GraphQL request
+that comes from another origin, before the module runs. The tests send such requests with the cookie
+of an administrator, and no session ends.
+
 ## GraphQL API
 
 The module adds one field to `Query` and one field to `Mutation`, both named `sessionManager`.
@@ -245,6 +252,35 @@ yarn lint
 yarn test
 yarn build
 ```
+
+## End-to-end tests
+
+The folder `tests/` holds a Cypress suite that runs against a Jahia in Docker. The suite uses the
+`@jahia/cypress` harness, as the other Jahia modules do.
+
+| Spec | What the spec checks |
+| -- | -- |
+| `01-sessions.cy.ts` | The list, the end of one session and the end of all the sessions of a user. |
+| `02-permissions.cy.ts` | Who can use the API, and the answer to a cross-site request. |
+| `03-adminPage.cy.ts` | The administration page, in a browser. |
+
+The administrator of the tests has the role of the module and no other role. The `root` user only
+creates the test users, because a test as `root` proves nothing about a permission.
+
+Build the module first, then run the suite:
+
+```bash
+cd tests
+cp .env.example .env    # then set JAHIA_IMAGE, and the host ports if 8080 is in use
+bash ci.build.sh        # builds the image of the tests, and copies the module into artifacts/
+bash ci.startup.sh      # starts Jahia, installs the module and runs the specs
+```
+
+`ci.startup.sh` needs a Jahia license. It reads the variable `JAHIA_LICENSE`, which holds the
+license in base64, or the file `/tmp/license.xml`.
+
+To run the specs from the host against a Jahia that already runs, set `JAHIA_URL` and
+`SUPER_USER_PASSWORD`, then run `yarn e2e:ci`.
 
 ## License
 

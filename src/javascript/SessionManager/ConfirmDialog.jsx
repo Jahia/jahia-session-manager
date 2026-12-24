@@ -1,4 +1,5 @@
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
+import PropTypes from 'prop-types';
 import {useTranslation} from 'react-i18next';
 import styles from './SessionManager.module.scss';
 
@@ -26,22 +27,32 @@ export const ConfirmDialog = ({isOpen, title, message, warning, confirmLabel, on
         };
     }, [isOpen]);
 
-    const handleKeyDown = useCallback(event => {
-        if (event.key === 'Escape') {
+    // The dialog is modal: it handles the keyboard of the whole page while it is open.
+    useEffect(() => {
+        if (!isOpen) {
+            return undefined;
+        }
+
+        const handleKeyDown = event => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                onCancel();
+                return;
+            }
+
+            if (event.key !== 'Tab') {
+                return;
+            }
+
+            // Two buttons only: Tab and Shift+Tab both go to the other one.
             event.preventDefault();
-            onCancel();
-            return;
-        }
+            const next = document.activeElement === cancelRef.current ? confirmRef.current : cancelRef.current;
+            next?.focus();
+        };
 
-        if (event.key !== 'Tab') {
-            return;
-        }
-
-        // Two buttons only: Tab and Shift+Tab both go to the other one.
-        event.preventDefault();
-        const next = document.activeElement === cancelRef.current ? confirmRef.current : cancelRef.current;
-        next?.focus();
-    }, [onCancel]);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, onCancel]);
 
     if (!isOpen) {
         return null;
@@ -55,7 +66,6 @@ export const ConfirmDialog = ({isOpen, title, message, warning, confirmLabel, on
                 aria-modal="true"
                 className={styles.dialog}
                 role="alertdialog"
-                onKeyDown={handleKeyDown}
             >
                 <h2 className={styles.dialogTitle} id="sm-dialog-title">{title}</h2>
                 <div id="sm-dialog-message">
@@ -78,6 +88,16 @@ export const ConfirmDialog = ({isOpen, title, message, warning, confirmLabel, on
             </div>
         </div>
     );
+};
+
+ConfirmDialog.propTypes = {
+    isOpen: PropTypes.bool.isRequired,
+    title: PropTypes.string.isRequired,
+    message: PropTypes.string.isRequired,
+    warning: PropTypes.string,
+    confirmLabel: PropTypes.string.isRequired,
+    onConfirm: PropTypes.func.isRequired,
+    onCancel: PropTypes.func.isRequired
 };
 
 export default ConfirmDialog;

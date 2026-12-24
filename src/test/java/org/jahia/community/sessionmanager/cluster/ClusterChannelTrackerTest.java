@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -34,7 +35,7 @@ public class ClusterChannelTrackerTest {
         assertThat(channel.isClusterWide()).isFalse();
         assertThat(channel.records()).isEmpty();
         assertThatCode(() -> {
-            channel.publish(Fixtures.record("id-1", Fixtures.ALICE, "node-a", 1L));
+            channel.publish(Fixtures.newRecord("id-1", Fixtures.ALICE, "node-a", 1L));
             channel.retract("ref");
             channel.broadcast("S:ref");
             channel.close();
@@ -49,6 +50,29 @@ public class ClusterChannelTrackerTest {
         assertThat(tracker.get().isClusterWide()).isTrue();
 
         tracker.release();
+        assertThat(tracker.get().isClusterWide()).isFalse();
+        verify(topic).removeMessageListener("listener-1");
+    }
+
+    @Test
+    public void keepsTheChannelWhenAnotherHazelcastInstanceLeaves() {
+        ITopic<String> topic = mock(ITopic.class);
+        tracker.use(hazelcast(topic));
+
+        tracker.releaseIfInUse(hazelcast(mock(ITopic.class)));
+
+        assertThat(tracker.get().isClusterWide()).isTrue();
+        verify(topic, never()).removeMessageListener(anyString());
+    }
+
+    @Test
+    public void goesBackToLocalWhenTheHazelcastInstanceInUseLeaves() {
+        ITopic<String> topic = mock(ITopic.class);
+        HazelcastInstance inUse = hazelcast(topic);
+        tracker.use(inUse);
+
+        tracker.releaseIfInUse(inUse);
+
         assertThat(tracker.get().isClusterWide()).isFalse();
         verify(topic).removeMessageListener("listener-1");
     }

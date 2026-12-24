@@ -20,7 +20,7 @@ public class GqlTerminationResult {
     @GraphQLField
     @GraphQLNonNull
     @GraphQLDescription("TERMINATED, REQUESTED (sent to another cluster node), PARTIAL (the sessions that the module knows are ended, "
-            + "but the user could not be marked), NOT_FOUND or FAILED")
+            + "but the user could not be marked), NOT_FOUND, FORBIDDEN (only root can end a session of root) or FAILED")
     public String getStatus() {
         return result.status().name();
     }

@@ -15,7 +15,7 @@ import static org.mockito.Mockito.verify;
 
 public class SessionManagerServiceTest {
 
-    private static final Actor ADMIN = new Actor("root", null, "203.0.113.5");
+    private static final Actor ADMIN = new Actor("root", "/users/root", null, "203.0.113.5", true);
     /** A reference that no session has: the manager then posts one event. */
     private static final String UNKNOWN_REF = SessionRefs.refOf("unknown");
 

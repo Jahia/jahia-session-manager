@@ -7,6 +7,7 @@ export const GET_SESSIONS = gql`
                 node
                 clusterWide
                 distributedSessions
+                truncated
             }
             sessions {
                 ref

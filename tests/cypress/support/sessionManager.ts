@@ -15,6 +15,7 @@ export const SESSIONS = gql`
                 node
                 clusterWide
                 distributedSessions
+                truncated
             }
             sessions(user: $user) {
                 ref
@@ -100,6 +101,28 @@ export const signIn = (
         expect(login.cookies.length, 'length of the session cookies').to.be.greaterThan(0);
         return login;
     });
+
+/** The name of the user who has every permission. */
+export const ROOT_USERNAME = 'root';
+
+/**
+ * Signs `root` in from Node, with cookies of its own.
+ *
+ * The command log does not show this task, because its arguments hold the password of `root`.
+ * The test that calls this function must end the session: see `endSessionsOfUsers`.
+ */
+export const signInAsRoot = (userAgent: string): Cypress.Chainable<LoginResult> =>
+    cy
+        .task<LoginResult>(
+            'sessionLogin',
+            {username: ROOT_USERNAME, password: Cypress.env('SUPER_USER_PASSWORD'), userAgent},
+            {log: false}
+        )
+        .then(login => {
+            expect(login.status, 'sign-in of root').to.eq(200);
+            expect(login.cookies.length, 'length of the session cookies').to.be.greaterThan(0);
+            return login;
+        });
 
 export const isSignedIn = (cookies: string): Cypress.Chainable<boolean> =>
     cy.task<boolean>('sessionIsSignedIn', {cookies});

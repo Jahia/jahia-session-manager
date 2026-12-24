@@ -101,6 +101,10 @@ export const SessionManager = () => {
                 </p>
             )}
 
+            {/* An output element is a status message for a screen reader. Its text starts with the word
+                "Warning", so the color is not the only sign. */}
+            {status?.truncated && <output className={styles.warning}>{t('coverage.truncated')}</output>}
+
             <div className={styles.toolbar}>
                 <label className={styles.label} htmlFor="sm-filter">{t('filter.label')}</label>
                 <input

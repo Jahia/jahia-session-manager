@@ -40,6 +40,7 @@ public class SessionManagerQuery {
     @GraphQLRequiresPermission(GraphQLSupport.PERMISSION)
     public GqlStatus getStatus() {
         SessionManager manager = GraphQLSupport.manager();
-        return new GqlStatus(manager.getNode(), manager.isClusterWide(), manager.isDistributed());
+        return new GqlStatus(manager.getNode(), manager.isClusterWide(), manager.isDistributed(),
+                manager.isTruncated());
     }
 }

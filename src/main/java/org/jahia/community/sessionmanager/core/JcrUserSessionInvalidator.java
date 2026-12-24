@@ -1,6 +1,7 @@
 package org.jahia.community.sessionmanager.core;
 
 import org.jahia.api.Constants;
+import org.jahia.community.sessionmanager.audit.AuditPublisher;
 import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
@@ -51,8 +52,10 @@ public class JcrUserSessionInvalidator implements UserSessionInvalidator {
             return JCRTemplate.getInstance().doExecuteWithSystemSessionAsUser(null, workspace, null,
                     session -> writeInvalidation(session, userKey, time));
         } catch (RepositoryException | RuntimeException e) {
-            LOGGER.warn("Cannot invalidate the sessions of {} in the {} workspace: {}", userKey, workspace,
-                    e.toString());
+            if (LOGGER.isWarnEnabled()) {
+                LOGGER.warn("Cannot invalidate the sessions of {} in the {} workspace: {}",
+                        AuditPublisher.quoted(userKey), workspace, AuditPublisher.quoted(e.toString()));
+            }
             return null;
         }
     }
@@ -85,5 +88,11 @@ public class JcrUserSessionInvalidator implements UserSessionInvalidator {
             return null;
         }
         return new UserIdentity(user.getPath(), user.getName());
+    }
+
+    @Override
+    public boolean isRootUser(String userKey) {
+        JCRUserNode user = JahiaUserManagerService.getInstance().lookupUserByPath(userKey);
+        return user != null && user.isRoot();
     }
 }

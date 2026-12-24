@@ -17,6 +17,7 @@ import javax.servlet.ServletException;
 import javax.servlet.ServletRequest;
 import javax.servlet.ServletResponse;
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
 
@@ -26,7 +27,11 @@ import java.io.IOException;
  * <p>
  * The filter reads the session after the request, because a login creates the session during the
  * request. Before the request, it invalidates a session that an administrator ended. It never
- * creates a session, and it never stops a request.
+ * creates a session.
+ * <p>
+ * A fault of the module never stops a request, with one exception. When an administrator ended the
+ * session of the request and the filter cannot invalidate it, the filter answers with the HTTP
+ * status 503, and the request does not run: it would run as the user of the ended session.
  */
 @Component(service = AbstractServletFilter.class, immediate = true)
 public class SessionTrackingFilter extends AbstractServletFilter {
@@ -61,8 +66,12 @@ public class SessionTrackingFilter extends AbstractServletFilter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
-        if (request instanceof HttpServletRequest httpRequest) {
-            refuseRevoked(httpRequest);
+        if (request instanceof HttpServletRequest httpRequest && keepsRevokedSession(httpRequest)) {
+            // The session is ended, and it is still there: the request must not run with it.
+            if (response instanceof HttpServletResponse httpResponse) {
+                httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            }
+            return;
         }
         try {
             chain.doFilter(request, response);
@@ -78,19 +87,60 @@ public class SessionTrackingFilter extends AbstractServletFilter {
         // Nothing to release.
     }
 
-    /** Invalidates the session of the request when an administrator ended it. */
-    private void refuseRevoked(HttpServletRequest request) {
+    /**
+     * Invalidates the session of the request when an administrator ended it.
+     *
+     * @return {@code true} when the session is ended and the filter could not invalidate it. A
+     *         check that fails gives {@code false}: the filter then does not know that the session
+     *         is ended, and a fault of the module must not stop every request.
+     */
+    private boolean keepsRevokedSession(HttpServletRequest request) {
+        HttpSession session;
         try {
-            HttpSession session = request.getSession(false);
-            if (session != null && service.getManager().isRevoked(session.getId(), session.getCreationTime())) {
-                session.invalidate();
+            session = request.getSession(false);
+            if (session == null || !service.getManager().isRevoked(session.getId(), session.getCreationTime())) {
+                return false;
             }
         } catch (IllegalStateException e) {
             LOGGER.debug("The session had already ended");
+            return false;
         } catch (RuntimeException | LinkageError e) {
             // The message can carry the session ID: log the class only.
             LOGGER.warn("Cannot check whether the session was ended: {}", e.getClass().getName());
+            return false;
         }
+        return !invalidate(request, session);
+    }
+
+    /**
+     * @return {@code true} when the request has no session after the call
+     */
+    private static boolean invalidate(HttpServletRequest request, HttpSession session) {
+        try {
+            session.invalidate();
+            return true;
+        } catch (IllegalStateException e) {
+            // The session can have ended a moment ago. The exception alone does not prove it.
+            return hasNoSession(request);
+        } catch (RuntimeException | LinkageError e) {
+            // The message can carry the session ID: log the class only.
+            LOGGER.error("Cannot invalidate a session that an administrator ended, the request is refused: {}",
+                    e.getClass().getName());
+            return false;
+        }
+    }
+
+    private static boolean hasNoSession(HttpServletRequest request) {
+        try {
+            if (request.getSession(false) == null) {
+                LOGGER.debug("The session had already ended");
+                return true;
+            }
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.debug("Cannot read the session of the request again: {}", e.getClass().getName());
+        }
+        LOGGER.error("A session that an administrator ended is still there, the request is refused");
+        return false;
     }
 
     private void recordRequest(HttpServletRequest request) {

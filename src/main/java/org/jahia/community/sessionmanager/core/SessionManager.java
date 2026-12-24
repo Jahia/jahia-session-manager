@@ -3,6 +3,7 @@ package org.jahia.community.sessionmanager.core;
 import org.jahia.community.sessionmanager.audit.Actor;
 import org.jahia.community.sessionmanager.audit.AuditPublisher;
 import org.jahia.community.sessionmanager.cluster.ClusterChannel;
+import org.jahia.community.sessionmanager.cluster.ClusterMessage;
 import org.jahia.community.sessionmanager.core.LocalSessionRegistry.Tracked;
 import org.jahia.community.sessionmanager.core.TerminationResult.Status;
 import org.slf4j.Logger;
@@ -32,16 +33,17 @@ public class SessionManager {
 
     /** A session that stays active is published to the cluster again after this time. */
     static final long PUBLISH_INTERVAL_MS = 60_000L;
-    /** The most sessions that one node records. A node above this limit does not list new sessions. */
-    static final int MAX_TRACKED_SESSIONS = 200_000;
     static final String REASON_ADMIN = "admin";
-    private static final String OUTCOME_SUCCESS = "success";
-    private static final String OUTCOME_FAILURE = "failure";
-    /** The event property that holds the outcome of the action. */
-    private static final String PROPERTY_OUTCOME = "outcome";
-    /** The event property that tells what the module could not do, or where the request went. */
-    private static final String PROPERTY_DETAIL = "detail";
-    private static final int MAX_ACTOR_LENGTH = 256;
+    static final String OUTCOME_SUCCESS = "success";
+    /** The request went to the node that holds the session: that node posts the result. */
+    static final String OUTCOME_REQUESTED = "requested";
+    static final String OUTCOME_FAILURE = "failure";
+    /** The time between two warnings about a full session list. */
+    static final long FULL_WARNING_INTERVAL_MS = 10 * 60 * 1000L;
+    private static final String DETAIL_NOT_REMOVED = "the session could not be removed: this node refuses it at its "
+            + "next request";
+    private static final String DETAIL_ROOT_ONLY = "only root can end a session of root";
+    private static final String DETAIL_ROOT_UNKNOWN = "the module could not check whether the user is root";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SessionManager.class);
 
@@ -53,6 +55,7 @@ public class SessionManager {
     private final LongSupplier clock;
     private final String node;
     private final RevokedSessions revoked = new RevokedSessions();
+    private final LogThrottle fullWarning = new LogThrottle(FULL_WARNING_INTERVAL_MS);
 
     @SuppressWarnings("java:S107") // One collaborator for each responsibility: a holder object would hide them.
     public SessionManager(LocalSessionRegistry registry, SessionEnder ender, Supplier<ClusterChannel> channel,
@@ -73,8 +76,8 @@ public class SessionManager {
         if (revoked.isRevoked(id, session.getCreationTime(), now)) {
             return;
         }
-        if (registry.size() >= MAX_TRACKED_SESSIONS && !registry.isTracked(id)) {
-            LOGGER.debug("The session list is full: a new session is not recorded");
+        if (registry.isFull() && !registry.isTracked(id)) {
+            warnThatTheListIsFull(now);
             return;
         }
         Tracked tracked = registry.track(session, user, client, now, !ender.isDistributed());
@@ -115,71 +118,86 @@ public class SessionManager {
         return records;
     }
 
+    /**
+     * Ends one session. Only {@code root} can end a session of {@code root}.
+     *
+     * @throws IllegalArgumentException when the value is not a session reference
+     */
     public TerminationResult terminateSession(String ref, Actor actor) {
         if (!SessionRefs.isRef(ref)) {
             throw new IllegalArgumentException("Not a session reference");
         }
         Optional<Tracked> local = registry.findByRef(ref);
-        if (local.isPresent()) {
-            return endOwnSession(local.get(), actor);
+        Optional<SessionRecord> known = local.map(Tracked::getRecord).or(() -> clusterRecord(ref));
+        if (known.isEmpty()) {
+            Map<String, String> event = baseEvent(actor, false);
+            event.put(AuditPublisher.SESSION_REF, ref);
+            event.put(AuditPublisher.OUTCOME, OUTCOME_FAILURE);
+            event.put(AuditPublisher.DETAIL, "no session has this reference");
+            audit.post(AuditPublisher.SESSION_TERMINATED, event);
+            return new TerminationResult(Status.NOT_FOUND, 0);
         }
-        Optional<SessionRecord> remote = clusterRecords().stream()
-                .filter(sessionRecord -> sessionRecord.getRef().equals(ref)).findFirst();
-        if (remote.isPresent()) {
-            return requestEndOnOtherNode(remote.get(), actor);
+        SessionRecord sessionRecord = known.get();
+        Optional<String> refusal = refusalFor(actor, sessionRecord.getUserKey());
+        if (refusal.isPresent()) {
+            auditSession(actor, false, sessionRecord, OUTCOME_FAILURE, refusal.get());
+            return new TerminationResult(Status.FORBIDDEN, 0);
         }
-        Map<String, String> event = baseEvent(actor.name(), actor);
-        event.put("sessionRef", ref);
-        event.put(PROPERTY_OUTCOME, OUTCOME_FAILURE);
-        event.put(PROPERTY_DETAIL, "no session has this reference");
-        audit.post(AuditPublisher.SESSION_TERMINATED, event);
-        return new TerminationResult(Status.NOT_FOUND, 0);
+        return local.isPresent() ? endOwnSession(local.get(), actor) : requestEndOnOtherNode(sessionRecord, actor);
     }
 
+    /** Ends all the sessions of a user. Only {@code root} can end the sessions of {@code root}. */
     public TerminationResult terminateUserSessions(String userKey, Actor actor) {
         UserIdentity user = lookup(userKey);
         if (user == null) {
-            Map<String, String> event = baseEvent(actor.name(), actor);
-            event.put("path", userKey);
-            event.put(PROPERTY_OUTCOME, OUTCOME_FAILURE);
-            event.put(PROPERTY_DETAIL, "no user has this key");
+            Map<String, String> event = baseEvent(actor, false);
+            event.put(AuditPublisher.PATH, userKey);
+            event.put(AuditPublisher.OUTCOME, OUTCOME_FAILURE);
+            event.put(AuditPublisher.DETAIL, "no user has this key");
             audit.post(AuditPublisher.USER_SESSIONS_TERMINATED, event);
             return new TerminationResult(Status.NOT_FOUND, 0);
         }
-        long now = clock.getAsLong();
         String key = user.userKey();
+        Optional<String> refusal = refusalFor(actor, key);
+        if (refusal.isPresent()) {
+            auditUser(actor, false, user, 0, OUTCOME_FAILURE, refusal.get());
+            return new TerminationResult(Status.FORBIDDEN, 0);
+        }
         List<SessionRecord> known = listSessions().stream()
                 .filter(sessionRecord -> sessionRecord.getUserKey().equals(key)).toList();
-        known.forEach(sessionRecord -> revoked.revoke(sessionRecord.getRef(), now));
-        boolean marked = markUser(key, now);
-        boolean told = broadcast(ClusterChannel.END_USER_SESSIONS + now + ClusterChannel.SEPARATOR + key);
-        boolean allEnded = endLocalSessionsOf(key, now);
+        known.forEach(this::revoke);
+        // The time of this node: the Jahia core compares it with the creation time of each session.
+        boolean marked = markUser(key, clock.getAsLong());
+        boolean told = broadcast(ClusterMessage.endUserSessions(key, node, actor));
+        boolean allEnded = endAll(registry.findByUser(key));
 
-        Status status = userStatus(marked, allEnded, known.size());
-        Map<String, String> event = baseEvent(actor.name(), actor);
-        event.put("target", user.username());
-        event.put("path", key);
-        event.put("count", Integer.toString(known.size()));
-        event.put(PROPERTY_OUTCOME, status == Status.TERMINATED ? OUTCOME_SUCCESS : OUTCOME_FAILURE);
-        event.put(PROPERTY_DETAIL, userDetail(marked, told, allEnded));
-        audit.post(AuditPublisher.USER_SESSIONS_TERMINATED, event);
+        Status status = userStatus(marked, told, allEnded, known.size());
+        auditUser(actor, false, user, known.size(), status == Status.TERMINATED ? OUTCOME_SUCCESS : OUTCOME_FAILURE,
+                userDetail(marked, told, allEnded));
         return new TerminationResult(status, known.size());
     }
 
     /** Handles a request that a node sent to the cluster. This node may be the sender. */
-    public void onClusterMessage(String message) {
-        if (message == null) {
+    public void onClusterMessage(String text) {
+        Optional<ClusterMessage> message = ClusterMessage.decode(text);
+        if (message.isEmpty()) {
+            // The text can come from a forged message: never log it.
+            LOGGER.debug("Ignoring a cluster message that is not valid");
             return;
         }
-        if (message.startsWith(ClusterChannel.END_SESSION)) {
-            onSessionEnded(message.substring(ClusterChannel.END_SESSION.length()));
-        } else if (message.startsWith(ClusterChannel.REQUEST_END_SESSION)) {
-            onEndRequested(message.substring(ClusterChannel.REQUEST_END_SESSION.length()));
-        } else if (message.startsWith(ClusterChannel.END_USER_SESSIONS)) {
-            onUserSessionsEnded(message.substring(ClusterChannel.END_USER_SESSIONS.length()));
-        } else {
-            LOGGER.debug("Ignoring an unknown cluster message");
+        switch (message.get().type()) {
+            case END_SESSION -> onSessionEnded(message.get());
+            case REQUEST_END_SESSION -> onEndRequested(message.get());
+            case END_USER_SESSIONS -> onUserSessionsEnded(message.get());
         }
+    }
+
+    /**
+     * Tells whether this node reached the limit of its session list. The node then does not list
+     * a new session, so the list is not complete.
+     */
+    public boolean isTruncated() {
+        return registry.isFull();
     }
 
     public boolean isClusterWide() {
@@ -197,79 +215,102 @@ public class SessionManager {
     private TerminationResult endOwnSession(Tracked tracked, Actor actor) {
         SessionRecord sessionRecord = tracked.getRecord();
         // Refuse the session first: this node then refuses it even if the session cannot be removed.
-        revoked.revoke(sessionRecord.getRef(), clock.getAsLong());
+        revoke(sessionRecord);
         // Another node can serve the same session: it must refuse it too.
-        boolean told = broadcast(ClusterChannel.END_SESSION + sessionRecord.getRef());
+        boolean told = broadcast(ClusterMessage.endSession(sessionRecord));
         boolean ended = endLocal(tracked);
         String detail = null;
         if (!ended) {
-            detail = "the session could not be removed: this node refuses it at its next request";
+            detail = DETAIL_NOT_REMOVED;
         } else if (!told) {
             detail = "the other cluster nodes could not be told";
         }
-        auditSession(actor.name(), actor, sessionRecord, ended, detail);
+        auditSession(actor, false, sessionRecord, ended ? OUTCOME_SUCCESS : OUTCOME_FAILURE, detail);
         return new TerminationResult(ended ? Status.TERMINATED : Status.FAILED, 1);
     }
 
     private TerminationResult requestEndOnOtherNode(SessionRecord sessionRecord, Actor actor) {
-        revoked.revoke(sessionRecord.getRef(), clock.getAsLong());
-        boolean sent = broadcast(ClusterChannel.REQUEST_END_SESSION + sessionRecord.getRef() + ClusterChannel.SEPARATOR
-                + actor.name());
-        auditSession(actor.name(), actor, sessionRecord, sent, sent
+        revoke(sessionRecord);
+        boolean sent = broadcast(ClusterMessage.requestEndSession(sessionRecord, actor));
+        // The session is not ended yet: the node that holds it posts the result.
+        auditSession(actor, false, sessionRecord, sent ? OUTCOME_REQUESTED : OUTCOME_FAILURE, sent
                 ? "request sent to node " + sessionRecord.getNode() + ", which posts the result"
                 : "the request could not be sent to node " + sessionRecord.getNode());
         return new TerminationResult(sent ? Status.REQUESTED : Status.FAILED, 1);
     }
 
-    /** Another node ended a session: refuse it here too, and drop it from the list. */
-    private void onSessionEnded(String ref) {
-        if (!SessionRefs.isRef(ref)) {
-            return;
+    /** Only {@code root} can end a session of {@code root}. */
+    private Optional<String> refusalFor(Actor actor, String userKey) {
+        if (actor.isRoot()) {
+            return Optional.empty();
         }
-        revoked.revoke(ref, clock.getAsLong());
-        registry.findByRef(ref).ifPresent(this::endLocal);
+        try {
+            return invalidator.isRootUser(userKey) ? Optional.of(DETAIL_ROOT_ONLY) : Optional.empty();
+        } catch (RuntimeException e) {
+            // Without an answer, the user can be root: refuse.
+            LOGGER.warn("Cannot check whether a user is root, the action is refused: {}", e.getClass().getName());
+            return Optional.of(DETAIL_ROOT_UNKNOWN);
+        }
     }
 
-    /** Another node asks the node that holds a session to end it, and to post the result. */
-    private void onEndRequested(String payload) {
-        int refLength = SessionRefs.REF_LENGTH;
-        String ref = payload.length() >= refLength ? payload.substring(0, refLength) : payload;
-        if (!SessionRefs.isRef(ref)) {
-            return;
-        }
-        revoked.revoke(ref, clock.getAsLong());
+    /** Another node ended a session: refuse it here too, and drop it from the list. */
+    private void onSessionEnded(ClusterMessage message) {
+        revoked.revoke(message.ref(), message.creationTime(), message.maxInactiveSeconds(), clock.getAsLong());
+        registry.findByRef(message.ref()).ifPresent(this::endLocal);
+    }
+
+    /**
+     * Another node asks the node that holds a session to end it. Every node refuses the session.
+     * The node that the message names posts the result, so that each request has one result.
+     */
+    private void onEndRequested(ClusterMessage message) {
+        String ref = message.ref();
+        revoked.revoke(ref, message.creationTime(), message.maxInactiveSeconds(), clock.getAsLong());
+        boolean isNamed = node.equals(message.node());
         Optional<Tracked> tracked = registry.findByRef(ref);
         if (tracked.isEmpty()) {
+            if (isNamed) {
+                auditNotHeld(message.actor(), ref);
+            }
             return;
-        }
-        String actorName = payload.length() > refLength + 1 ? payload.substring(refLength + 1) : "";
-        if (actorName.length() > MAX_ACTOR_LENGTH) {
-            actorName = actorName.substring(0, MAX_ACTOR_LENGTH);
         }
         boolean ended = endLocal(tracked.get());
-        auditSession(actorName, null, tracked.get().getRecord(), ended, "at the request of another cluster node");
+        // A failure is always posted. A success is posted once, by the node that the message names.
+        if (isNamed || !ended) {
+            auditSession(message.actor(), true, tracked.get().getRecord(), ended ? OUTCOME_SUCCESS : OUTCOME_FAILURE,
+                    ended ? "at the request of another cluster node" : DETAIL_NOT_REMOVED);
+        }
     }
 
-    private void onUserSessionsEnded(String payload) {
-        int separator = payload.indexOf(ClusterChannel.SEPARATOR);
-        if (separator <= 0) {
+    /**
+     * Another node ends all the sessions of a user: this node ends each session of that user that
+     * it holds now. It compares no time, because the clock of the sender can differ from its own.
+     */
+    private void onUserSessionsEnded(ClusterMessage message) {
+        String userKey = message.userKey();
+        List<Tracked> held = registry.findByUser(userKey);
+        if (endAll(held)) {
             return;
         }
-        long cutOff;
-        try {
-            cutOff = Long.parseLong(payload.substring(0, separator));
-        } catch (NumberFormatException e) {
-            return;
-        }
-        String userKey = payload.substring(separator + 1);
-        if (!endLocalSessionsOf(userKey, cutOff) && LOGGER.isErrorEnabled()) {
+        if (LOGGER.isErrorEnabled()) {
             LOGGER.error("This node could not end every session of {} at the request of another node",
-                    AuditPublisher.singleLine(userKey));
+                    AuditPublisher.quoted(userKey));
+        }
+        // The node of the administrator already posted the failure of its own sessions.
+        if (!node.equals(message.node())) {
+            UserIdentity user = new UserIdentity(userKey, held.get(0).getRecord().getUsername());
+            auditUser(message.actor(), true, user, held.size(), OUTCOME_FAILURE,
+                    "this node could not remove every session at the request of another cluster node: it refuses "
+                            + "them at their next request");
         }
     }
 
-    private static Status userStatus(boolean marked, boolean allEnded, int known) {
+    private Status userStatus(boolean marked, boolean told, boolean allEnded, int known) {
         if (!allEnded || (!marked && known == 0)) {
+            return Status.FAILED;
+        }
+        if (!marked && !told && isClusterWide()) {
+            // Nothing reached the other nodes: their sessions of this user stay valid.
             return Status.FAILED;
         }
         return marked ? Status.TERMINATED : Status.PARTIAL;
@@ -290,16 +331,19 @@ public class SessionManager {
         return String.join("; ", parts);
     }
 
-    /** Ends the sessions of a user that this node holds and that started at the cut-off time or before. */
-    private boolean endLocalSessionsOf(String userKey, long cutOff) {
+    /** Refuses and ends the given sessions of this node. */
+    private boolean endAll(List<Tracked> sessions) {
         boolean allEnded = true;
-        for (Tracked tracked : registry.findByUser(userKey)) {
-            if (tracked.getRecord().getCreationTime() <= cutOff) {
-                revoked.revoke(tracked.getRecord().getRef(), clock.getAsLong());
-                allEnded &= endLocal(tracked);
-            }
+        for (Tracked tracked : sessions) {
+            revoke(tracked.getRecord());
+            allEnded &= endLocal(tracked);
         }
         return allEnded;
+    }
+
+    private void revoke(SessionRecord sessionRecord) {
+        revoked.revoke(sessionRecord.getRef(), sessionRecord.getCreationTime(), sessionRecord.getMaxInactiveSeconds(),
+                clock.getAsLong());
     }
 
     private boolean endLocal(Tracked tracked) {
@@ -309,6 +353,15 @@ public class SessionManager {
         registry.forget(tracked.getId());
         retract(tracked.getRecord().getRef());
         return true;
+    }
+
+    /** One warning in each interval, and not one for each request. */
+    private void warnThatTheListIsFull(long now) {
+        if (fullWarning.tryAcquire(now)) {
+            int listed = registry.size();
+            LOGGER.warn("The session list of this node is full ({} sessions): the node does not list a new session,"
+                    + " and an administrator cannot end it by its reference", listed);
+        }
     }
 
     private UserIdentity lookup(String userKey) {
@@ -327,7 +380,10 @@ public class SessionManager {
         try {
             return invalidator.invalidateSessionsBefore(userKey, now);
         } catch (RuntimeException e) {
-            LOGGER.error("Cannot mark the sessions of {} as invalid: {}", userKey, e.getClass().getName());
+            if (LOGGER.isErrorEnabled()) {
+                LOGGER.error("Cannot mark the sessions of {} as invalid: {}", AuditPublisher.quoted(userKey),
+                        e.getClass().getName());
+            }
             return false;
         }
     }
@@ -368,31 +424,68 @@ public class SessionManager {
         }
     }
 
-    private void auditSession(String actorName, Actor actor, SessionRecord sessionRecord, boolean ended,
+    private Optional<SessionRecord> clusterRecord(String ref) {
+        return clusterRecords().stream().filter(sessionRecord -> sessionRecord.getRef().equals(ref)).findFirst();
+    }
+
+    private void auditSession(Actor actor, boolean relayed, SessionRecord sessionRecord, String outcome,
                               String detail) {
-        Map<String, String> event = baseEvent(actorName, actor);
-        event.put("target", sessionRecord.getUsername());
-        event.put("path", sessionRecord.getUserKey());
-        event.put("sessionRef", sessionRecord.getRef());
-        event.put(PROPERTY_OUTCOME, ended ? OUTCOME_SUCCESS : OUTCOME_FAILURE);
-        event.put(PROPERTY_DETAIL, detail);
+        Map<String, String> event = baseEvent(actor, relayed);
+        event.put(AuditPublisher.TARGET, sessionRecord.getUsername());
+        event.put(AuditPublisher.PATH, sessionRecord.getUserKey());
+        event.put(AuditPublisher.SESSION_REF, sessionRecord.getRef());
+        event.put(AuditPublisher.OUTCOME, outcome);
+        event.put(AuditPublisher.DETAIL, detail);
         audit.post(AuditPublisher.SESSION_TERMINATED, event);
     }
 
+    /** The result of a request for a session that the node named in the request does not hold. */
+    private void auditNotHeld(Actor actor, String ref) {
+        Map<String, String> event = baseEvent(actor, true);
+        clusterRecord(ref).ifPresent(sessionRecord -> {
+            event.put(AuditPublisher.TARGET, sessionRecord.getUsername());
+            event.put(AuditPublisher.PATH, sessionRecord.getUserKey());
+        });
+        event.put(AuditPublisher.SESSION_REF, ref);
+        event.put(AuditPublisher.OUTCOME, OUTCOME_FAILURE);
+        event.put(AuditPublisher.DETAIL, "this node does not hold the session: it refuses the session at its next "
+                + "request");
+        audit.post(AuditPublisher.SESSION_TERMINATED, event);
+    }
+
+    private void auditUser(Actor actor, boolean relayed, UserIdentity user, int count, String outcome,
+                           String detail) {
+        Map<String, String> event = baseEvent(actor, relayed);
+        event.put(AuditPublisher.TARGET, user.username());
+        event.put(AuditPublisher.PATH, user.userKey());
+        event.put(AuditPublisher.COUNT, Integer.toString(count));
+        event.put(AuditPublisher.OUTCOME, outcome);
+        event.put(AuditPublisher.DETAIL, detail);
+        audit.post(AuditPublisher.USER_SESSIONS_TERMINATED, event);
+    }
+
     /**
-     * @param actor the administrator, or {@code null} on a node that acts for another node and
-     *              knows the name only
+     * @param relayed {@code true} on a node that acts for another node: the name of the
+     *                administrator then comes from a cluster message, and not from a request
      */
-    private Map<String, String> baseEvent(String actorName, Actor actor) {
+    private Map<String, String> baseEvent(Actor actor, boolean relayed) {
         Map<String, String> event = new HashMap<>();
-        event.put("actor", actorName);
-        if (actor != null) {
-            event.put("effectiveUser", actor.effectiveUser());
-            event.put("sourceIp", actor.sourceIp());
+        event.put(AuditPublisher.ACTOR, actor.name());
+        putIfKnown(event, AuditPublisher.ACTOR_PATH, actor.path());
+        putIfKnown(event, AuditPublisher.EFFECTIVE_USER, actor.effectiveUser());
+        putIfKnown(event, AuditPublisher.SOURCE_IP, actor.sourceIp());
+        if (relayed) {
+            event.put(AuditPublisher.RELAYED, Boolean.TRUE.toString());
         }
-        event.put("timestamp", Instant.ofEpochMilli(clock.getAsLong()).toString());
-        event.put("node", node);
-        event.put("reason", REASON_ADMIN);
+        event.put(AuditPublisher.TIMESTAMP, Instant.ofEpochMilli(clock.getAsLong()).toString());
+        event.put(AuditPublisher.NODE, node);
+        event.put(AuditPublisher.REASON, REASON_ADMIN);
         return event;
+    }
+
+    private static void putIfKnown(Map<String, String> event, String property, String value) {
+        if (value != null && !value.isEmpty()) {
+            event.put(property, value);
+        }
     }
 }

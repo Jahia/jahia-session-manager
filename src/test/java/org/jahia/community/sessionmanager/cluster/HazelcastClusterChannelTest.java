@@ -12,8 +12,9 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,10 +66,20 @@ public class HazelcastClusterChannelTest {
 
     @Test
     public void readsTheSharedSessionsAndSkipsWhatItCannotRead() {
-        when(map.values()).thenReturn(Arrays.asList(sessionRecord.encode(), "garbage"));
+        when(map.entrySet()).thenReturn(Set.of(Map.entry(sessionRecord.getRef(), sessionRecord.encode()),
+                Map.entry("another-key", "garbage")));
 
         assertThat(channel.records()).singleElement()
                 .satisfies(read -> assertThat(read.getRef()).isEqualTo(sessionRecord.getRef()));
+    }
+
+    @Test
+    public void skipsASessionThatIsNotUnderItsOwnReference() {
+        SessionRecord other = Fixtures.newRecord("id-2", Fixtures.BOB, "node-b", 5_000L);
+        when(map.entrySet()).thenReturn(Set.of(Map.entry(other.getRef(), sessionRecord.encode()),
+                Map.entry("not-a-reference", other.encode())));
+
+        assertThat(channel.records()).isEmpty();
     }
 
     @Test

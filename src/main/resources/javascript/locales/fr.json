@@ -14,7 +14,8 @@
   },
   "coverage": {
     "cluster": "La liste couvre tous les nœuds du cluster. La dernière activité d'une session d'un autre nœud peut s'afficher avec une minute de retard.",
-    "node": "La liste couvre ce serveur uniquement ({{node}})."
+    "node": "La liste couvre ce serveur uniquement ({{node}}).",
+    "truncated": "Attention : ce serveur a atteint la limite de sa liste de sessions. La liste n'affiche pas les sessions ouvertes depuis. Consultez le journal du serveur."
   },
   "filter": {
     "label": "Filtrer par utilisateur, adresse ou nœud"
@@ -55,6 +56,7 @@
     "terminated": "les sessions de {{user}} que vous avez sélectionnées sont terminées.",
     "requested": "la demande de fin de session de {{user}} a été envoyée au nœud qui la détient.",
     "notFound": "la session de {{user}} n'existe plus.",
+    "forbidden": "seul l'utilisateur root peut terminer une session de root. Aucune session de {{user}} n'est terminée.",
     "failed": "le serveur n'a pas pu terminer les sessions de {{user}}. Consultez le journal du serveur.",
     "partial": "seules les sessions de {{user}} connues des serveurs sont terminées. Jahia n'a pas pu modifier le compte : un cookie « se souvenir de moi » ou une session inconnue fonctionne encore. Verrouillez le compte."
   }

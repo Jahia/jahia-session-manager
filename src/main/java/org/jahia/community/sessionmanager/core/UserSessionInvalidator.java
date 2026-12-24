@@ -15,4 +15,9 @@ public interface UserSessionInvalidator {
      * @return the identity of the user, or {@code null} when no user has this key
      */
     UserIdentity lookup(String userKey);
+
+    /**
+     * @return {@code true} when this key is the key of the {@code root} user
+     */
+    boolean isRootUser(String userKey);
 }

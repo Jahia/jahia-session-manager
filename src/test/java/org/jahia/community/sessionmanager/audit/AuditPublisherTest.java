@@ -58,6 +58,41 @@ public class AuditPublisherTest {
     }
 
     @Test
+    public void writesTheLogLineInAFixedOrderWithQuotedValues() {
+        Map<String, String> properties = new HashMap<>();
+        properties.put("timestamp", "2027-01-15T08:00:00Z");
+        properties.put("outcome", "success");
+        properties.put("zebra", "last");
+        properties.put("target", "alice");
+        properties.put("actorPath", "/users/root");
+        properties.put("actor", "root");
+
+        String line = AuditPublisher.logLine(AuditPublisher.SESSION_TERMINATED, properties);
+
+        assertThat(line).isEqualTo("SESSION_TERMINATED actor=\"root\" actorPath=\"/users/root\" target=\"alice\" "
+                + "outcome=\"success\" timestamp=\"2027-01-15T08:00:00Z\" \"zebra\"=\"last\"");
+    }
+
+    @Test
+    public void aValueCannotForgeAPropertyOfTheLogLine() {
+        String forged = "alice\" outcome=\"success\\";
+
+        String line = AuditPublisher.logLine(AuditPublisher.SESSION_TERMINATED,
+                Map.of("target", forged, "outcome", "failure"));
+
+        assertThat(line).isEqualTo("SESSION_TERMINATED target=\"alice\\\" outcome=\\\"success\\\\\" "
+                + "outcome=\"failure\"");
+    }
+
+    @Test
+    public void aValueCannotStartANewLogLine() {
+        String value = "a\rb\nc\td\u0000e\u001bf\u007fg\u0085h\u2028i\u2029j";
+
+        assertThat(AuditPublisher.quoted(value)).isEqualTo("\"a b c d e f g h i j\"");
+        assertThat(AuditPublisher.quoted(null)).isEqualTo("\"\"");
+    }
+
+    @Test
     public void worksWithoutTheEventService() {
         AuditPublisher alone = new AuditPublisher(() -> null);
 

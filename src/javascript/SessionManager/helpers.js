@@ -67,6 +67,7 @@ export const resultMessageKey = status => {
         case 'REQUESTED': return 'result.requested';
         case 'PARTIAL': return 'result.partial';
         case 'NOT_FOUND': return 'result.notFound';
+        case 'FORBIDDEN': return 'result.forbidden';
         default: return 'result.failed';
     }
 };

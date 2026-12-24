@@ -6,6 +6,7 @@ $border: #7b8794;
 $focus: #00527a; // 8.1:1 on white
 $danger: #8f1d1d; // 9.0:1 on white
 $success: #14532d; // 9.6:1 on white
+$warning: #5c3b00; // 9.2:1 on #fff4d6
 
 .srOnly {
     position: absolute;
@@ -58,6 +59,18 @@ $success: #14532d; // 9.6:1 on white
     padding: 8px 12px;
     border-left: 4px solid $focus;
     background: #eef6fa;
+}
+
+// An output element is inline by default: the warning keeps the layout of a paragraph.
+.warning {
+    display: block;
+    max-width: 80ch;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-left: 4px solid $warning;
+    background: #fff4d6;
+    color: $warning;
+    font-weight: 600;
 }
 
 .toolbar {

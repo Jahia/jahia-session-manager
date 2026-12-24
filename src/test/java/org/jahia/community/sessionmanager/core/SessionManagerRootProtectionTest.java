@@ -52,10 +52,15 @@ public class SessionManagerRootProtectionTest {
     }
 
     private void expectNothingEnded() {
+        expectNothingEnded("id-root");
+    }
+
+    /** Nothing is removed, refused, marked or sent to the cluster. */
+    private void expectNothingEnded(String sessionId) {
         verify(ender, never()).end(any());
         verify(invalidator, never()).invalidateSessionsBefore(any(), anyLong());
         assertThat(cluster.messages).isEmpty();
-        assertThat(manager.isRevoked("id-root", CREATED)).isFalse();
+        assertThat(manager.isRevoked(sessionId, CREATED)).isFalse();
     }
 
     @Test
@@ -145,30 +150,71 @@ public class SessionManagerRootProtectionTest {
         assertThat(all.status()).isEqualTo(Status.TERMINATED);
     }
 
+    // A fault of the repository is not a refusal for root: the status must not name root as the cause.
     @Test
-    public void refusesWhenItCannotCheckWhetherTheUserIsRoot() {
+    public void reportsAFailureForASessionWhenItCannotCheckWhetherTheUserIsRoot() {
         when(invalidator.isRootUser(Fixtures.ALICE_KEY)).thenThrow(new IllegalStateException("repository down"));
         manager.recordRequest(Fixtures.session("id-1", CREATED, 1800), Fixtures.ALICE, Fixtures.CLIENT);
 
         TerminationResult result = manager.terminateSession(SessionRefs.refOf("id-1"), Fixtures.DELEGATED_ACTOR);
 
-        assertThat(result.status()).isEqualTo(Status.FORBIDDEN);
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.count()).isZero();
         assertThat(registry.size()).isEqualTo(1);
-        assertThat(postedEvent(AuditPublisher.SESSION_TERMINATED).get("detail")).contains("could not check");
+        expectNothingEnded("id-1");
+        Map<String, String> event = postedEvent(AuditPublisher.SESSION_TERMINATED);
+        assertThat(event).containsEntry("outcome", "failure").containsEntry("actor", "jdoe")
+                .containsEntry("target", "alice").containsEntry("path", Fixtures.ALICE_KEY)
+                .containsEntry("sessionRef", SessionRefs.refOf("id-1"))
+                .containsEntry("detail", "the module could not check whether the user is root");
     }
 
     @Test
-    public void refusesAllTheSessionsOfAUserWhenItCannotCheckWhetherTheUserIsRoot() {
+    public void reportsAFailureForASessionOfAnotherNodeWhenItCannotCheckWhetherTheUserIsRoot() {
+        when(invalidator.isRootUser(Fixtures.ALICE_KEY)).thenThrow(new IllegalStateException("repository down"));
+        cluster.publish(Fixtures.newRecord("id-1", Fixtures.ALICE, "node-b", NOW));
+
+        TerminationResult result = manager.terminateSession(SessionRefs.refOf("id-1"), Fixtures.DELEGATED_ACTOR);
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.count()).isZero();
+        assertThat(cluster.messages).isEmpty();
+        assertThat(manager.isRevoked("id-1", Fixtures.RECORD_CREATED)).isFalse();
+        assertThat(postedEvent(AuditPublisher.SESSION_TERMINATED)).containsEntry("outcome", "failure")
+                .containsEntry("detail", "the module could not check whether the user is root");
+    }
+
+    @Test
+    public void reportsAFailureForAllTheSessionsOfAUserWhenItCannotCheckWhetherTheUserIsRoot() {
         when(invalidator.isRootUser(Fixtures.ALICE_KEY)).thenThrow(new IllegalStateException("repository down"));
         manager.recordRequest(Fixtures.session("id-1", CREATED, 1800), Fixtures.ALICE, Fixtures.CLIENT);
 
         TerminationResult result = manager.terminateUserSessions(Fixtures.ALICE_KEY, Fixtures.DELEGATED_ACTOR);
 
-        assertThat(result.status()).isEqualTo(Status.FORBIDDEN);
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.count()).isZero();
         assertThat(registry.size()).isEqualTo(1);
-        verify(invalidator, never()).invalidateSessionsBefore(any(), anyLong());
-        assertThat(cluster.messages).isEmpty();
-        assertThat(postedEvent(AuditPublisher.USER_SESSIONS_TERMINATED).get("detail")).contains("could not check");
+        expectNothingEnded("id-1");
+        Map<String, String> event = postedEvent(AuditPublisher.USER_SESSIONS_TERMINATED);
+        assertThat(event).containsEntry("outcome", "failure").containsEntry("actor", "jdoe")
+                .containsEntry("target", "alice").containsEntry("path", Fixtures.ALICE_KEY)
+                .containsEntry("count", "0")
+                .containsEntry("detail", "the module could not check whether the user is root");
+    }
+
+    // The module cannot tell that the user is root, so it does not say so, even when the user is root.
+    @Test
+    public void reportsAFailureAndNotARefusalForRootWhenItCannotCheckTheRootUser() {
+        when(invalidator.isRootUser(Fixtures.ROOT_KEY)).thenThrow(new IllegalStateException("repository down"));
+        manager.recordRequest(rootSession, Fixtures.ROOT, Fixtures.CLIENT);
+
+        TerminationResult one = manager.terminateSession(rootRef, Fixtures.DELEGATED_ACTOR);
+        TerminationResult all = manager.terminateUserSessions(Fixtures.ROOT_KEY, Fixtures.DELEGATED_ACTOR);
+
+        assertThat(one).isEqualTo(new TerminationResult(Status.FAILED, 0));
+        assertThat(all).isEqualTo(new TerminationResult(Status.FAILED, 0));
+        assertThat(registry.size()).isEqualTo(1);
+        expectNothingEnded();
     }
 
     @Test

@@ -19,7 +19,8 @@ public class SessionManagerMutation {
     @GraphQLField
     @GraphQLNonNull
     @GraphQLName("terminateSession")
-    @GraphQLDescription("Ends one session. Only root can end a session of root")
+    @GraphQLDescription("Ends one session. Only root can end a session of root: the status is then FORBIDDEN. When "
+            + "the server cannot check whether the user is root, no session ends and the status is FAILED")
     @GraphQLRequiresPermission(GraphQLSupport.PERMISSION)
     public GqlTerminationResult terminateSession(
             @GraphQLName("ref") @GraphQLNonNull @GraphQLDescription("The reference of the session") String ref,
@@ -35,7 +36,8 @@ public class SessionManagerMutation {
     @GraphQLNonNull
     @GraphQLName("terminateUserSessions")
     @GraphQLDescription("Ends all the sessions of one user, on every cluster node. Only root can end the sessions "
-            + "of root")
+            + "of root: the status is then FORBIDDEN. When the server cannot check whether the user is root, no "
+            + "session ends and the status is FAILED")
     @GraphQLRequiresPermission(GraphQLSupport.PERMISSION)
     public GqlTerminationResult terminateUserSessions(
             @GraphQLName("userKey") @GraphQLNonNull @GraphQLDescription("The JCR path of the user") String userKey,

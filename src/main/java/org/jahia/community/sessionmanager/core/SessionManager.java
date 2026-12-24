@@ -45,6 +45,10 @@ public class SessionManager {
     private static final String DETAIL_AT_REQUEST = "at the request of another cluster node";
     private static final String DETAIL_ROOT_ONLY = "only root can end a session of root";
     private static final String DETAIL_ROOT_UNKNOWN = "the module could not check whether the user is root";
+    /** The user is {@code root}, and the administrator is not. */
+    private static final Refusal ROOT_ONLY = new Refusal(Status.FORBIDDEN, DETAIL_ROOT_ONLY);
+    /** A fault, and not a rule: the status must not tell the administrator that the user is {@code root}. */
+    private static final Refusal ROOT_UNKNOWN = new Refusal(Status.FAILED, DETAIL_ROOT_UNKNOWN);
 
     /** The administrator of a message that names none: the event of the node that sent it has the name. */
     private static final Actor NOT_NAMED = Actor.relayed(null, null);
@@ -123,7 +127,9 @@ public class SessionManager {
     }
 
     /**
-     * Ends one session. Only {@code root} can end a session of {@code root}.
+     * Ends one session. Only {@code root} can end a session of {@code root}: the status is then
+     * {@link Status#FORBIDDEN}. When the module cannot check whether the user is {@code root}, it
+     * ends nothing, and the status is {@link Status#FAILED}.
      *
      * @throws IllegalArgumentException when the value is not a session reference
      */
@@ -142,15 +148,19 @@ public class SessionManager {
             return new TerminationResult(Status.NOT_FOUND, 0);
         }
         SessionRecord sessionRecord = known.get();
-        Optional<String> refusal = refusalFor(actor, sessionRecord.getUserKey());
+        Optional<Refusal> refusal = refusalFor(actor, sessionRecord.getUserKey());
         if (refusal.isPresent()) {
-            auditSession(actor, false, sessionRecord, OUTCOME_FAILURE, refusal.get());
-            return new TerminationResult(Status.FORBIDDEN, 0);
+            auditSession(actor, false, sessionRecord, OUTCOME_FAILURE, refusal.get().detail());
+            return new TerminationResult(refusal.get().status(), 0);
         }
         return local.isPresent() ? endOwnSession(local.get(), actor) : requestEndOnOtherNode(sessionRecord, actor);
     }
 
-    /** Ends all the sessions of a user. Only {@code root} can end the sessions of {@code root}. */
+    /**
+     * Ends all the sessions of a user. Only {@code root} can end the sessions of {@code root}: the
+     * status is then {@link Status#FORBIDDEN}. When the module cannot check whether the user is
+     * {@code root}, it ends nothing, and the status is {@link Status#FAILED}.
+     */
     public TerminationResult terminateUserSessions(String userKey, Actor actor) {
         UserIdentity user = lookup(userKey);
         if (user == null) {
@@ -162,10 +172,10 @@ public class SessionManager {
             return new TerminationResult(Status.NOT_FOUND, 0);
         }
         String key = user.userKey();
-        Optional<String> refusal = refusalFor(actor, key);
+        Optional<Refusal> refusal = refusalFor(actor, key);
         if (refusal.isPresent()) {
-            auditUser(actor, false, user, 0, OUTCOME_FAILURE, refusal.get());
-            return new TerminationResult(Status.FORBIDDEN, 0);
+            auditUser(actor, false, user, 0, OUTCOME_FAILURE, refusal.get().detail());
+            return new TerminationResult(refusal.get().status(), 0);
         }
         List<SessionRecord> known = listSessions().stream()
                 .filter(sessionRecord -> sessionRecord.getUserKey().equals(key)).toList();
@@ -243,18 +253,21 @@ public class SessionManager {
         return new TerminationResult(sent ? Status.REQUESTED : Status.FAILED, 1);
     }
 
-    /** Only {@code root} can end a session of {@code root}. */
-    private Optional<String> refusalFor(Actor actor, String userKey) {
+    /**
+     * Only {@code root} can end a session of {@code root}. A fault of the check is a refusal too,
+     * with a status of its own: the module does not know that the user is {@code root}.
+     */
+    private Optional<Refusal> refusalFor(Actor actor, String userKey) {
         if (actor.isRoot()) {
             return Optional.empty();
         }
         try {
-            return invalidator.isRootUser(userKey) ? Optional.of(DETAIL_ROOT_ONLY) : Optional.empty();
+            return invalidator.isRootUser(userKey) ? Optional.of(ROOT_ONLY) : Optional.empty();
         } catch (RuntimeException e) {
             // Without an answer, the user can be root: refuse. The message can carry a path: log the class only.
             Throwable fault = e.getCause() == null ? e : e.getCause();
             LOGGER.warn("Cannot check whether a user is root, the action is refused: {}", fault.getClass().getName());
-            return Optional.of(DETAIL_ROOT_UNKNOWN);
+            return Optional.of(ROOT_UNKNOWN);
         }
     }
 
@@ -506,5 +519,14 @@ public class SessionManager {
         if (value != null && !value.isEmpty()) {
             event.put(property, value);
         }
+    }
+
+    /**
+     * Why the module ends nothing for a request.
+     *
+     * @param status what the administrator gets
+     * @param detail the cause, for the security event
+     */
+    private record Refusal(Status status, String detail) {
     }
 }

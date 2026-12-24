@@ -6,10 +6,16 @@ import {
     messagesOf,
     newPassword,
     ROLE_NAME,
+    ROOT_USERNAME,
+    Session,
     SESSIONS,
     sessionsOf,
     signIn,
+    signInAsRoot,
+    terminateSession,
+    terminateUserSessions,
     userKeyOf,
+    withUserAgent,
     TERMINATE_SESSION,
     TERMINATE_USER_SESSIONS
 } from '../support/sessionManager';
@@ -29,6 +35,22 @@ describe('Session manager: permissions', () => {
     const PASSWORD = newPassword();
     const USERS = [ALLOWED, DENIED, SERVER_ADMIN, VICTIM];
 
+    const ROOT_DEVICE = 'cypress-root-device';
+    /** The references of the sessions of `root` that a test opened. */
+    let rootSessionRefs: string[] = [];
+
+    /**
+     * The session of `root` that the test opened, as the current Apollo client lists it. The
+     * function reads it before any other request of that session, which changes its user agent.
+     */
+    const openedRootSession = (): Cypress.Chainable<Session> =>
+        sessionsOf(ROOT_USERNAME).then(sessions => {
+            const session = withUserAgent(sessions, ROOT_DEVICE);
+            expect(session, 'session of root that the test opened').to.not.be.undefined;
+            rootSessionRefs.push(session.ref);
+            return session;
+        });
+
     const expectDenied = (result: unknown) => {
         expect(errorsOf(result), 'denial errors').to.have.length.greaterThan(0);
         expect(messagesOf(result)).to.contain('Permission denied');
@@ -44,8 +66,11 @@ describe('Session manager: permissions', () => {
     });
 
     // A license limits the number of signed-in users: each test ends the sessions that it opens.
+    // A session of `root` ends by its reference: the other sessions of `root` belong to the harness.
     afterEach(() => {
         endSessionsOfUsers(USERS);
+        rootSessionRefs.forEach(ref => terminateSession(ref));
+        rootSessionRefs = [];
     });
 
     after(() => {
@@ -58,8 +83,10 @@ describe('Session manager: permissions', () => {
             cy.apolloClient({username: ALLOWED, password: PASSWORD});
             cy.apollo({query: SESSIONS, fetchPolicy: 'no-cache', errorPolicy: 'all'}).then((result: unknown) => {
                 expect(errorsOf(result), 'errors').to.have.length(0);
-                const data = (result as { data: { sessionManager: { status: { node: string } } } }).data;
+                const data = (result as { data: { sessionManager: { status: { node: string; truncated: boolean } } } })
+                    .data;
                 expect(data.sessionManager.status.node).to.not.be.empty;
+                expect(data.sessionManager.status.truncated, 'list at its limit').to.eq(false);
             });
         });
 
@@ -95,6 +122,29 @@ describe('Session manager: permissions', () => {
         it('refuses a server administrator who is not root and does not have the role', () => {
             cy.apolloClient({username: SERVER_ADMIN, password: PASSWORD});
             cy.apollo({query: SESSIONS, fetchPolicy: 'no-cache', errorPolicy: 'all'}).then(expectDenied);
+        });
+
+        // The role of the module is not enough for the sessions of `root`: only `root` can end them.
+        it('refuses both actions on the sessions of root to an administrator who is not root', () => {
+            signInAsRoot(ROOT_DEVICE).then(root => {
+                cy.apolloClient({username: ALLOWED, password: PASSWORD});
+                openedRootSession().then(session => {
+                    terminateSession(session.ref).should('deep.include', {status: 'FORBIDDEN', count: 0});
+                    terminateUserSessions(session.userKey).should('deep.include', {status: 'FORBIDDEN', count: 0});
+                    isSignedIn(root.cookies).should('eq', true);
+                });
+            });
+        });
+
+        // The control of the test above: the same action as `root` ends the session.
+        it('lets root end a session of root', () => {
+            signInAsRoot(ROOT_DEVICE).then(root => {
+                cy.apolloClient();
+                openedRootSession().then(session => {
+                    terminateSession(session.ref).should('deep.include', {status: 'TERMINATED', count: 1});
+                    isSignedIn(root.cookies).should('eq', false);
+                });
+            });
         });
 
         it('refuses the guest user', () => {

@@ -32,7 +32,7 @@ let terminateSession;
 let terminateUserSessions;
 
 const mockQuery = (overrides = {}) => apollo.useQuery.mockReturnValue({
-    data: {sessionManager: {status: {node: 'node-a', clusterWide: false, distributedSessions: false}, sessions: SESSIONS}},
+    data: {sessionManager: {status: {node: 'node-a', clusterWide: false, distributedSessions: false, truncated: false}, sessions: SESSIONS}},
     loading: false,
     error: undefined,
     refetch,
@@ -87,6 +87,18 @@ describe('SessionManager', () => {
         mockQuery({data: {sessionManager: {status: {node: 'node-a', clusterWide: true, distributedSessions: true}, sessions: []}}});
         render(<SessionManager/>);
         expect(screen.getByText('coverage.cluster')).toBeInTheDocument();
+    });
+
+    test('warns in a status message when the server reached the limit of its list', () => {
+        mockQuery({data: {sessionManager: {status: {node: 'node-a', clusterWide: false, distributedSessions: false, truncated: true}, sessions: SESSIONS}}});
+        render(<SessionManager/>);
+        const warning = screen.getByText('coverage.truncated');
+        expect(screen.getAllByRole('status')).toContain(warning);
+    });
+
+    test('shows no warning when the list is complete', () => {
+        render(<SessionManager/>);
+        expect(screen.queryByText('coverage.truncated')).not.toBeInTheDocument();
     });
 
     test('filters the sessions and announces the count', () => {
@@ -184,6 +196,15 @@ describe('SessionManager', () => {
         fireEvent.click(screen.getByText('dialog.confirmUser'));
 
         await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('result.errorPrefix result.partial'));
+    });
+
+    test('reports a refusal to end a session of root as an error', async () => {
+        terminateSession.mockResolvedValue({data: {sessionManager: {terminateSession: {status: 'FORBIDDEN', count: 0}}}});
+        render(<SessionManager/>);
+        fireEvent.click(within(rowOf('203.0.113.5')).getByText('action.endSession'));
+        fireEvent.click(screen.getByText('dialog.confirmSession'));
+
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('result.errorPrefix result.forbidden'));
     });
 
     test('keeps the result when the list cannot be read again', async () => {

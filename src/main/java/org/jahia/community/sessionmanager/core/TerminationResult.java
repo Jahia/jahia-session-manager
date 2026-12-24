@@ -21,7 +21,12 @@ public record TerminationResult(Status status, int count) {
         PARTIAL,
         /** No session or no user matches. */
         NOT_FOUND,
-        /** The session exists, but the server could not end it. */
+        /** The sessions are those of {@code root}, and the administrator is not {@code root}. Nothing ended. */
+        FORBIDDEN,
+        /**
+         * The server could not end the sessions, or it ended none because it could not check whether
+         * the user is {@code root}. The server log gives the cause.
+         */
         FAILED
     }
 }

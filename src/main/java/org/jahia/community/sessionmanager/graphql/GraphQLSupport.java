@@ -47,14 +47,29 @@ final class GraphQLSupport {
     }
 
     static Actor actor(HttpServletRequest request) {
-        JahiaUser current = JCRSessionFactory.getInstance().getCurrentUser();
+        return actor(JCRSessionFactory.getInstance().getCurrentUser(), request);
+    }
+
+    /**
+     * @param current the user that the request runs as
+     * @return the administrator of the request. The administrator is {@code root} only when the
+     *         request runs as {@code root} and has no real-user attribute. With the attribute, the
+     *         request is elevated, whatever the value: the attribute can hold a name only, and a
+     *         name does not prove that the real user is {@code root}.
+     */
+    static Actor actor(JahiaUser current, HttpServletRequest request) {
         String running = current == null ? "" : current.getName();
-        String real = request == null ? null : nameOf(request.getAttribute(SUDO_REAL_USER));
+        Object realUser = request == null ? null : request.getAttribute(SUDO_REAL_USER);
         String sourceIp = request == null ? "" : request.getRemoteAddr();
-        if (real == null || real.equals(running)) {
-            return new Actor(running, null, sourceIp);
+        if (realUser == null) {
+            return new Actor(running, pathOf(current), null, sourceIp, current != null && current.isRoot());
         }
-        return new Actor(real, running, sourceIp);
+        String real = nameOf(realUser);
+        if (real == null || real.isEmpty()) {
+            // The real user is not known: name the running account, and still mark the elevation.
+            return new Actor(running, pathOf(current), running, sourceIp, false);
+        }
+        return new Actor(real, pathOf(realUser), running, sourceIp, false);
     }
 
     private static String nameOf(Object user) {
@@ -62,5 +77,10 @@ final class GraphQLSupport {
             return jahiaUser.getName();
         }
         return user instanceof String name ? name : null;
+    }
+
+    /** @return the local JCR path of the user, or {@code null} when the value is not a user object */
+    private static String pathOf(Object user) {
+        return user instanceof JahiaUser jahiaUser ? jahiaUser.getLocalPath() : null;
     }
 }

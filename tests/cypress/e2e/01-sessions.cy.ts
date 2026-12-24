@@ -14,6 +14,8 @@ import {
     TERMINATE_SESSION,
     terminateSession,
     terminateUserSessions,
+    timeOf,
+    userNodeTimesOf,
     withUserAgent
 } from '../support/sessionManager';
 
@@ -101,6 +103,30 @@ describe('Session manager: list and end sessions', () => {
             // Without the cancellation of its key, the cookie signs the user in again here.
             isSignedIn(remembered.cookies).should('eq', false);
             sessionsOf(USER).should('have.length', 0);
+        });
+    });
+
+    // The administrator of this test is not `root`, and has no right to edit the node of a user.
+    // Jahia reads the time in the live workspace first, and publishes a user node after each
+    // change in the default workspace: that publication must work for this administrator too.
+    it('writes the end of the sessions in both workspaces, and Jahia publishes the user node', () => {
+        signIn(USER, PASSWORD);
+        sessionsOf(USER).then(sessions => {
+            expect(sessions, 'sessions of the user').to.have.length(1);
+            const [session] = sessions;
+            const opened = Date.parse(session.creationTime);
+            terminateUserSessions(session.userKey).should('deep.include', {status: 'TERMINATED', count: 1});
+            userNodeTimesOf(USER).then(times => {
+                const inDefault = timeOf(times.default.invalidateSessionTime, 'time in the default workspace');
+                const inLive = timeOf(times.live.invalidateSessionTime, 'time in the live workspace');
+                // Jahia refuses a session that started before this time.
+                expect(inDefault, 'time in the default workspace').to.be.greaterThan(opened);
+                expect(inLive, 'time in the live workspace').to.be.greaterThan(opened);
+                expect(inLive, 'the same time in both workspaces').to.eq(inDefault);
+                // A publication that fails leaves the earlier publication time in the default workspace.
+                const published = timeOf(times.default.lastPublished, 'publication time of the user node');
+                expect(published, 'publication time of the user node').to.be.greaterThan(opened);
+            });
         });
     });
 

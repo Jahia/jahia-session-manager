@@ -14,7 +14,8 @@
   },
   "coverage": {
     "cluster": "The list covers every node of the cluster. A session of another node can take up to one minute to show its last activity.",
-    "node": "The list covers this server only ({{node}})."
+    "node": "The list covers this server only ({{node}}).",
+    "truncated": "Warning: this server reached the limit of its session list. The list does not show the sessions that started after that. Read the server log."
   },
   "filter": {
     "label": "Filter by user, address or node"
@@ -55,6 +56,7 @@
     "terminated": "the sessions of {{user}} that you selected are ended.",
     "requested": "the request to end the session of {{user}} was sent to the node that holds it.",
     "notFound": "the session of {{user}} no longer exists.",
+    "forbidden": "only the root user can end a session of root. No session of {{user}} is ended.",
     "failed": "the server could not end the sessions of {{user}}. Read the server log.",
     "partial": "only the sessions of {{user}} that the servers know are ended. Jahia could not change the account, so a \"remember me\" cookie or an unknown session still works. Lock the account."
   }

@@ -1,10 +1,16 @@
+# A project name of its own: every Jahia module keeps its harness in a folder named `tests`, and
+# Compose takes the name of the folder by default. Two harnesses with the same project name
+# replace the containers of each other. The container names stay `jahia` and `cypress`, so a
+# second harness on the same machine stops with a name conflict and replaces nothing.
+name: jahia-session-manager-tests
 services:
     jahia:
         image: '${JAHIA_IMAGE}'
         container_name: jahia
         ports:
-            - '${JAHIA_HOST_PORT:-8080}:8080'
-            - '${JAHIA_DEBUG_HOST_PORT:-8000}:8000'
+            # On the loopback address only: the test Jahia and its debug port are not for the network.
+            - '127.0.0.1:${JAHIA_HOST_PORT:-8080}:8080'
+            - '127.0.0.1:${JAHIA_DEBUG_HOST_PORT:-8000}:8000'
         environment:
             - SUPER_USER_PASSWORD=${SUPER_USER_PASSWORD}
             - JAHIA_LICENSE=${JAHIA_LICENSE}

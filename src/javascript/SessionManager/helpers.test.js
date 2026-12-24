@@ -82,6 +82,7 @@ describe('resultMessageKey', () => {
         expect(resultMessageKey('REQUESTED')).toBe('result.requested');
         expect(resultMessageKey('PARTIAL')).toBe('result.partial');
         expect(resultMessageKey('NOT_FOUND')).toBe('result.notFound');
+        expect(resultMessageKey('FORBIDDEN')).toBe('result.forbidden');
         expect(resultMessageKey('FAILED')).toBe('result.failed');
         expect(resultMessageKey(undefined)).toBe('result.failed');
     });

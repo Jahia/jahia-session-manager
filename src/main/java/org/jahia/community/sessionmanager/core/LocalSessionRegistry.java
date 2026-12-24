@@ -16,12 +16,21 @@ public class LocalSessionRegistry {
     /** The time between two removals of the sessions that passed their timeout. */
     static final long PURGE_INTERVAL_MS = 60_000L;
 
+    /** The most sessions that one node records. A node at this limit does not list a new session. */
+    public static final int MAX_SESSIONS = 200_000;
+
     private final ConcurrentMap<String, Tracked> sessions = new ConcurrentHashMap<>();
     private final AtomicLong nextPurge = new AtomicLong();
     private final String node;
+    private final int maxSessions;
 
     public LocalSessionRegistry(String node) {
+        this(node, MAX_SESSIONS);
+    }
+
+    LocalSessionRegistry(String node, int maxSessions) {
         this.node = node;
+        this.maxSessions = maxSessions;
     }
 
     /**
@@ -99,6 +108,11 @@ public class LocalSessionRegistry {
 
     public int size() {
         return sessions.size();
+    }
+
+    /** @return {@code true} when the registry is at its limit: it then accepts no new session */
+    public boolean isFull() {
+        return sessions.size() >= maxSessions;
     }
 
     /** One session of this node. Immutable: each request replaces it. */

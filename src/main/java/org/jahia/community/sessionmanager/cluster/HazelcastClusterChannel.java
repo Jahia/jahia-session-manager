@@ -6,6 +6,7 @@ import com.hazelcast.core.ITopic;
 import org.jahia.community.sessionmanager.core.SessionRecord;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -55,7 +56,17 @@ final class HazelcastClusterChannel implements ClusterChannel {
 
     @Override
     public Collection<SessionRecord> records() {
-        return sessions.values().stream().map(SessionRecord::decode).filter(Objects::nonNull).toList();
+        return sessions.entrySet().stream().map(HazelcastClusterChannel::decode).filter(Objects::nonNull).toList();
+    }
+
+    /**
+     * @return the session of the entry, or {@code null} when the value is not a session or when
+     *         its reference is not the key of the entry: every node writes a session under its
+     *         reference, so another key is not the work of this module
+     */
+    private static SessionRecord decode(Map.Entry<String, String> entry) {
+        SessionRecord sessionRecord = SessionRecord.decode(entry.getValue());
+        return sessionRecord != null && sessionRecord.getRef().equals(entry.getKey()) ? sessionRecord : null;
     }
 
     @Override

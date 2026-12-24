@@ -15,6 +15,7 @@ import javax.servlet.ServletException;
 import javax.servlet.ServletRequest;
 import javax.servlet.ServletResponse;
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import javax.servlet.http.HttpSessionEvent;
 import java.io.IOException;
@@ -24,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -37,7 +39,7 @@ public class SessionTrackingFilterTest {
     private final SessionManager manager = mock(SessionManager.class);
     private final SessionManagerService service = mock(SessionManagerService.class);
     private final HttpServletRequest request = mock(HttpServletRequest.class);
-    private final ServletResponse response = mock(ServletResponse.class);
+    private final HttpServletResponse response = mock(HttpServletResponse.class);
     private final FilterChain chain = mock(FilterChain.class);
     private final HttpSession session = mock(HttpSession.class);
     private final SessionTrackingFilter filter = new SessionTrackingFilter();
@@ -88,6 +90,7 @@ public class SessionTrackingFilterTest {
         InOrder order = inOrder(session, chain);
         order.verify(session).invalidate();
         order.verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(anyInt());
     }
 
     @Test
@@ -107,6 +110,102 @@ public class SessionTrackingFilterTest {
         filter.doFilter(request, response, chain);
 
         verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(anyInt());
+        verify(session, never()).invalidate();
+    }
+
+    @Test
+    public void refusesTheRequestWhenAnEndedSessionCannotBeInvalidated() throws IOException, ServletException {
+        JahiaUser alice = user("alice", "/users/ab/cd/alice");
+        when(session.getAttribute(Constants.SESSION_USER)).thenReturn(alice);
+        when(session.getId()).thenReturn("id-1");
+        when(manager.isRevoked("id-1", 0L)).thenReturn(true);
+        doThrow(new RuntimeException("id-1 cannot be removed")).when(session).invalidate();
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain, never()).doFilter(any(), any());
+        verify(response).sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        verify(manager, never()).recordRequest(any(), any(), any());
+    }
+
+    @Test
+    public void refusesTheRequestWhenAnEndedSessionIsStillThereAfterAnIllegalState()
+            throws IOException, ServletException {
+        when(session.getId()).thenReturn("id-1");
+        when(manager.isRevoked("id-1", 0L)).thenReturn(true);
+        doThrow(new IllegalStateException("not now")).when(session).invalidate();
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain, never()).doFilter(any(), any());
+        verify(response).sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+    }
+
+    @Test
+    public void runsTheRequestWhenTheEndedSessionHadAlreadyEnded() throws IOException, ServletException {
+        when(session.getId()).thenReturn("id-1");
+        when(manager.isRevoked("id-1", 0L)).thenReturn(true);
+        doThrow(new IllegalStateException("already invalidated")).when(session).invalidate();
+        // The first call gives the session to check. The second call confirms that it is gone.
+        when(request.getSession(false)).thenReturn(session, (HttpSession) null);
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(anyInt());
+    }
+
+    @Test
+    public void refusesTheRequestWhenItCannotConfirmThatTheEndedSessionIsGone() throws IOException, ServletException {
+        when(session.getId()).thenReturn("id-1");
+        when(manager.isRevoked("id-1", 0L)).thenReturn(true);
+        doThrow(new IllegalStateException("not now")).when(session).invalidate();
+        when(request.getSession(false)).thenReturn(session).thenThrow(new RuntimeException("store down"));
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain, never()).doFilter(any(), any());
+        verify(response).sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+    }
+
+    @Test
+    public void sendsNoErrorOnACommittedResponseAndStillRefusesTheRequest() throws IOException, ServletException {
+        when(session.getId()).thenReturn("id-1");
+        when(manager.isRevoked("id-1", 0L)).thenReturn(true);
+        doThrow(new RuntimeException("boom")).when(session).invalidate();
+        // A servlet container refuses an error on a response that is already committed.
+        when(response.isCommitted()).thenReturn(true);
+        doThrow(new IllegalStateException("committed")).when(response).sendError(anyInt());
+
+        assertThatCode(() -> filter.doFilter(request, response, chain)).doesNotThrowAnyException();
+
+        verify(chain, never()).doFilter(any(), any());
+        verify(response, never()).sendError(anyInt());
+        verify(manager, never()).recordRequest(any(), any(), any());
+    }
+
+    @Test
+    public void refusesARequestWithAnEndedSessionEvenWithoutAnHttpResponse() throws IOException, ServletException {
+        ServletResponse plain = mock(ServletResponse.class);
+        when(session.getId()).thenReturn("id-1");
+        when(manager.isRevoked("id-1", 0L)).thenReturn(true);
+        doThrow(new RuntimeException("boom")).when(session).invalidate();
+
+        filter.doFilter(request, plain, chain);
+
+        verify(chain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    public void aSessionThatEndsDuringTheRevocationCheckIsNotAnError() throws IOException, ServletException {
+        when(session.getId()).thenReturn("id-1");
+        when(session.getCreationTime()).thenThrow(new IllegalStateException("invalidated"));
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(anyInt());
     }
 
     @Test

@@ -1,6 +1,6 @@
 {
   "name": "@jahia/jahia-session-manager",
-  "version": "1.0.0-SNAPSHOT",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "build": "vite build",

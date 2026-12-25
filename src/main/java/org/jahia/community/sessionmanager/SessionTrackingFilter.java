@@ -40,10 +40,11 @@ public class SessionTrackingFilter extends AbstractServletFilter {
 
     /**
      * After the session filters of distributed-sessions (-5.6 and -5.5), so that the filter sees
-     * the shared session. Before the filter of the Jahia core that signs the user in (-1), so
-     * that a request with an ended session runs as the guest user.
+     * the shared session. Before every filter of the Jahia core that reads the user of the session:
+     * the filter that checks the access to the URLs of the platform (-3) and the filter that signs
+     * the user in (-1). A request with an ended session therefore runs as the guest user on every URL.
      */
-    static final float ORDER = -1.5f;
+    static final float ORDER = -3.5f;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SessionTrackingFilter.class);
 

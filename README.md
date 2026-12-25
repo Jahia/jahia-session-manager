@@ -361,10 +361,10 @@ Each request to end sessions posts an event, also when it ends nothing. The outc
 | The value is not a session reference or a user key. | `the session reference is not valid: <size>`, or `the user key is not valid: <size>` | None. The event gives the size of the value, and not the value. |
 | The platform refuses the caller. | `the platform refused the caller` | `sessionRef` when the value is a session reference, or `path` when the value is the path of a user |
 
-The platform refuses a caller who does not hold the permission of the module. It also refuses a
-request whose API scope does not give the module. The platform takes that decision before it calls
-the module, and the module posts one event for each action of the request. In the event, `actor`
-is the caller, and it is `guest` for a caller who is not signed in.
+The platform refuses a caller who does not hold the permission of the module. The platform also
+refuses a request whose API scope does not give the module. The platform takes that decision
+before the module runs, and the module posts one event for each action of the request. In the
+event, `actor` is the caller, and `actor` is `guest` for a caller who is not signed in.
 
 The module limits these events, so that refused requests cannot fill the log:
 

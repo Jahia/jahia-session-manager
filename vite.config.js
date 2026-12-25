@@ -9,10 +9,9 @@ const isVitest = Boolean(process.env.VITEST);
 export default defineConfig({
     build: {
         outDir: 'src/main/resources/javascript/apps',
-        emptyOutDir: true,
-        // The jar holds what the server serves, and no file of the build itself.
-        sourcemap: false,
-        manifest: false
+        // The federation plugin writes source maps and build manifests to this folder. The Maven
+        // build keeps them out of the jar, and its verify phase checks the jar.
+        emptyOutDir: true
     },
     plugins: isVitest ? [] : [
         jahiaFederationPlugin({

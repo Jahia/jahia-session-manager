@@ -27,13 +27,13 @@
     "prop-types": "^15.8.1"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.13",
-    "@babel/preset-react": "^7.29.7",
+    "@babel/core": "^8.1.9",
+    "@babel/preset-react": "^8.1.5",
     "@jahia/eslint-config": "2.2.0",
     "@jahia/ui-extender": "2.0.0",
     "@jahia/vite-federation-plugin": "^0.2.1",
-    "@testing-library/jest-dom": "^6.4.0",
-    "@testing-library/react": "^15.0.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^8.57.1",
     "eslint-plugin-jest": "^29.17.0",
@@ -46,7 +46,7 @@
     "react-i18next": "15.7.4",
     "rimraf": "^6.1.4",
     "rollup-plugin-sbom": "^5.0.4",
-    "sass-embedded": "^1.70.0",
+    "sass-embedded": "^2.2.0",
     "sync-pom-version-to-package": "^1.6.1",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

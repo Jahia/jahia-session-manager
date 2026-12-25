@@ -8,7 +8,7 @@
   </parent>
   <groupId>org.jahia.community</groupId>
   <artifactId>jahia-session-manager</artifactId>
-  <version>1.0.1-SNAPSHOT</version>
+  <version>1.0.1</version>
   <packaging>bundle</packaging>
   <name>Session manager</name>
   <description>Lists the HTTP sessions of the signed-in users of a Jahia server, and ends one session or all the sessions of a user.</description>
@@ -16,7 +16,7 @@
     <connection>scm:git:git@github.com:Jahia/jahia-session-manager.git</connection>
     <developerConnection>scm:git:git@github.com:Jahia/jahia-session-manager.git</developerConnection>
     <url>https://github.com/Jahia/jahia-session-manager</url>
-    <tag>HEAD</tag>
+    <tag>1_0_1</tag>
   </scm>
   <properties>
     <yarn.arguments>build</yarn.arguments>

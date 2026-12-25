@@ -93,7 +93,7 @@ public class SessionManagerRefusalEventTest {
 
         List<Map<String, String>> events = postedEvents(AuditPublisher.USER_SESSIONS_TERMINATED,
                 SessionManager.REFUSALS_PER_CALLER);
-        assertThat(events.get(0).get(AuditPublisher.DETAIL)).isEqualTo("the platform refused the caller");
+        assertThat(events.get(0)).containsEntry(AuditPublisher.DETAIL, "the platform refused the caller");
         assertThat(events.get(events.size() - 1).get(AuditPublisher.DETAIL))
                 .startsWith("the platform refused the caller; ").contains("this caller");
     }
@@ -119,8 +119,8 @@ public class SessionManagerRefusalEventTest {
 
         List<Map<String, String>> events = postedEvents(AuditPublisher.USER_SESSIONS_TERMINATED,
                 SessionManager.REFUSALS_PER_CALLER + 1);
-        assertThat(events.get(events.size() - 1).get(AuditPublisher.DETAIL))
-                .isEqualTo("the platform refused the caller; the module did not post 3 earlier refusals");
+        assertThat(events.get(events.size() - 1)).containsEntry(AuditPublisher.DETAIL,
+                "the platform refused the caller; the module did not post 3 earlier refusals");
     }
 
     @Test

@@ -83,14 +83,14 @@ public class RefusalEvents implements JahiaInstrumentation {
                 try {
                     return dataFetcher.get(fetched);
                 } catch (GqlAccessDeniedException e) {
-                    record(fetched, entry);
+                    postRefusal(fetched, entry);
                     throw e;
                 }
             };
         }
 
         /** A fault here must not replace the answer of the platform. */
-        private void record(DataFetchingEnvironment environment, boolean entry) {
+        private void postRefusal(DataFetchingEnvironment environment, boolean entry) {
             try {
                 SessionManager sessionManager = manager.get();
                 if (sessionManager == null) {

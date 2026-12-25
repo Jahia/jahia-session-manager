@@ -25,6 +25,12 @@ public class UserKeysTest {
         assertThat(UserKeys.isUserPath(null)).isFalse();
         assertThat(UserKeys.isUserPath("/users")).isFalse();
         assertThat(UserKeys.isUserPath("/users/")).isFalse();
+        assertThat(UserKeys.isUserPath("users/alice")).isFalse();
+        assertThat(UserKeys.isUserPath("/users//alice")).isFalse();
+        assertThat(UserKeys.isUserPath("/users/alice/")).isFalse();
+        assertThat(UserKeys.isUserPath("/sites/users")).isFalse();
+        assertThat(UserKeys.isUserPath("/sites//users/alice")).isFalse();
+        assertThat(UserKeys.isUserPath("/sites/digitall/users")).isFalse();
         assertThat(UserKeys.isUserPath("/any text that is not a path of a user")).isFalse();
         assertThat(UserKeys.isUserPath("/sites/digitall/home")).isFalse();
         assertThat(UserKeys.isUserPath("/users/" + "a".repeat(UserKeys.MAX_PATH_LENGTH))).isFalse();

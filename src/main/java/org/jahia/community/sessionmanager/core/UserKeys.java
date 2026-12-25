@@ -1,7 +1,5 @@
 package org.jahia.community.sessionmanager.core;
 
-import java.util.regex.Pattern;
-
 /** The key of a user in a request: the JCR path of the user. */
 public final class UserKeys {
 
@@ -10,8 +8,8 @@ public final class UserKeys {
     /** The longest path that the module copies from a refused request to an event. */
     public static final int MAX_PATH_LENGTH = 255;
 
-    /** A user of the server, or a user of a site. */
-    private static final Pattern USER_PATH = Pattern.compile("(/sites/[^/]+)?/users(/[^/]+)+");
+    private static final String SITES = "sites";
+    private static final String USERS = "users";
 
     private UserKeys() {
     }
@@ -23,6 +21,20 @@ public final class UserKeys {
 
     /** @return {@code true} when the value has the form of the JCR path of a user, in the folder of the users */
     public static boolean isUserPath(String value) {
-        return value != null && value.length() <= MAX_PATH_LENGTH && USER_PATH.matcher(value).matches();
+        if (value == null || value.length() > MAX_PATH_LENGTH || !value.startsWith("/")) {
+            return false;
+        }
+        // The limit -1 keeps an empty last segment, so a path that ends with "/" has one.
+        String[] segments = value.substring(1).split("/", -1);
+        int users = segments.length > 2 && SITES.equals(segments[0]) ? 2 : 0;
+        if (segments.length < users + 2 || !USERS.equals(segments[users])) {
+            return false;
+        }
+        for (String segment : segments) {
+            if (segment.isEmpty()) {
+                return false;
+            }
+        }
+        return true;
     }
 }

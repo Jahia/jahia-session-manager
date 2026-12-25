@@ -12,13 +12,13 @@ The module supports these controls of ISO/IEC 27001:2022, Annex A: 5.15 (access 
 
 ## Status
 
-This is the status of the 1.0.0 release.
+This is the status of the 1.0.1 release.
 
 What is tested:
 
-- 249 unit tests of the Java code.
+- 283 unit tests of the Java code.
 - 58 unit tests of the administration page.
-- A Docker-based Cypress suite of 3 specs and 27 tests: see [End-to-end tests](#end-to-end-tests).
+- A Docker-based Cypress suite of 3 specs and 28 tests: see [End-to-end tests](#end-to-end-tests).
   It covers the sessions, the permissions, cross-site requests and the administration page in a
   browser. It ran on Jahia 8.2.4.0-SNAPSHOT, on a cluster of one node.
 - The SonarQube Quality Gate passes with no open issue.
@@ -71,8 +71,8 @@ page with the requests of that session.
 
 ## Install
 
-1. Download `jahia-session-manager-1.0.0.jar` from the
-   [1.0.0 release page](https://github.com/Jahia/jahia-session-manager/releases/tag/1_0_0).
+1. Download `jahia-session-manager-1.0.1.jar` from the
+   [1.0.1 release page](https://github.com/Jahia/jahia-session-manager/releases/tag/1_0_1).
 2. In Jahia, open **Administration > Server > Modules and Extensions > Modules**.
 3. Upload the JAR file that you downloaded in the first step.
 4. Check that the module is started.

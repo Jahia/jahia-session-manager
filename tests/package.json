@@ -1,6 +1,6 @@
 {
   "name": "jahia-session-manager-cypress",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Cypress tests for the Jahia Session manager module",
   "devDependencies": {
     "@apollo/client": "^3.14.0",

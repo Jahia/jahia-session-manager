@@ -11,11 +11,13 @@ import org.jahia.modules.graphql.provider.dxm.security.GraphQLRequiresPermission
 @GraphQLTypeExtension(DXGraphQLProvider.Mutation.class)
 public final class SessionManagerMutationExtension {
 
+    static final String FIELD = "sessionManager";
+
     private SessionManagerMutationExtension() {
     }
 
     @GraphQLField
-    @GraphQLName("sessionManager")
+    @GraphQLName(FIELD)
     @GraphQLRequiresPermission(GraphQLSupport.PERMISSION)
     @GraphQLDescription("Ends the sessions of the signed-in users")
     public static SessionManagerMutation sessionManager() {

@@ -31,8 +31,14 @@
       com.hazelcast.core;resolution:=optional,
       graphql;version="[21.5,99)",
       graphql.schema;version="[21.5,99)",
+      graphql.execution.instrumentation;version="[21.5,99)",
+      graphql.execution.instrumentation.parameters;version="[21.5,99)",
       graphql.annotations.annotationTypes;version="[21.1,99)"
     </import-package>
+    <!-- The headers that the bundle plugin removes from the manifest: the list of the parent, and
+         the header that holds the path of the build folder. -->
+    <jahia.modules.bundle.removeheaders>Include-Resource,Private-Package,Embed-Dependency,Embed-Transitive,Jahia-Depends-Skip-Require-Capability,Jahia-Source-Folders</jahia.modules.bundle.removeheaders>
+    <package.check.skip>false</package.check.skip>
     <sonar.projectKey>org.jahia.community:jahia-session-manager</sonar.projectKey>
     <sonar.sources>pom.xml,src/javascript,src/main</sonar.sources>
     <sonar.tests>src/test</sonar.tests>
@@ -98,6 +104,19 @@
     </repository>
   </repositories>
   <build>
+    <resources>
+      <!-- The jar holds what the server serves. The files of the front-end build stay out of it. -->
+      <resource>
+        <directory>src/main/resources</directory>
+        <excludes>
+          <exclude>javascript/apps/**/*.map</exclude>
+          <exclude>javascript/apps/bom/**</exclude>
+          <exclude>javascript/apps/.well-known/**</exclude>
+          <exclude>javascript/apps/.vite/**</exclude>
+          <exclude>javascript/apps/mf-stats.json</exclude>
+        </excludes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>com.github.eirslett</groupId>
@@ -159,6 +178,67 @@
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-antrun-plugin</artifactId>
+        <executions>
+          <!-- The SBOM job of the on-merge workflow reads the files named *bom.json under target/. -->
+          <execution>
+            <id>copy-javascript-sbom</id>
+            <phase>prepare-package</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <target>
+                <copy file="${project.basedir}/src/main/resources/javascript/apps/bom/bom.json" tofile="${project.build.directory}/javascript-bom.json" />
+              </target>
+            </configuration>
+          </execution>
+          <!-- Fails the build when the jar holds a file of the front-end build or the path of the
+               build folder, or when an import of graphql-java stops at the next major version. -->
+          <execution>
+            <id>check-jar-content</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <skip>${package.check.skip}</skip>
+              <target>
+                <property name="checked.jar" value="${project.build.directory}/${project.build.finalName}.jar" />
+                <fail message="The jar holds a file of the front-end build: a source map, the SBOM, or a file of the Vite build.">
+                  <condition>
+                    <resourcecount when="greater" count="0">
+                      <zipfileset src="${checked.jar}" includes="**/*.map,javascript/apps/bom/**,javascript/apps/.well-known/**,javascript/apps/.vite/**,javascript/apps/mf-stats.json" />
+                    </resourcecount>
+                  </condition>
+                </fail>
+                <loadresource property="checked.manifest">
+                  <zipentry zipfile="${checked.jar}" name="META-INF/MANIFEST.MF" />
+                  <!-- A manifest cuts its lines at 72 characters: join them again. -->
+                  <filterchain>
+                    <tokenfilter>
+                      <filetokenizer />
+                      <replaceregex pattern="\r?\n " replace="" flags="g" />
+                    </tokenfilter>
+                  </filterchain>
+                </loadresource>
+                <fail message="The manifest of the jar holds the header Jahia-Source-Folders, with the path of the build folder.">
+                  <condition>
+                    <contains string="${checked.manifest}" substring="Jahia-Source-Folders" />
+                  </condition>
+                </fail>
+                <fail message="An import of a graphql-java package has an upper limit: add the package to the import-package property, with the range [21.5,99).">
+                  <condition>
+                    <matches string="${checked.manifest}" pattern="graphql(\.[a-z]+)*;version=&quot;\[[0-9.]+,2[0-9]\)&quot;" />
+                  </condition>
+                </fail>
+              </target>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.6.1</version>
       </plugin>
@@ -194,4 +274,14 @@
       </plugin>
     </plugins>
   </build>
+  <profiles>
+    <!-- A local build for the live reload of Jahia: the manifest keeps the path of the sources. -->
+    <profile>
+      <id>source-folders</id>
+      <properties>
+        <jahia.modules.bundle.removeheaders>Include-Resource,Private-Package,Embed-Dependency,Embed-Transitive,Jahia-Depends-Skip-Require-Capability</jahia.modules.bundle.removeheaders>
+        <package.check.skip>true</package.check.skip>
+      </properties>
+    </profile>
+  </profiles>
 </project>

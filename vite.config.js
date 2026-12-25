@@ -9,6 +9,8 @@ const isVitest = Boolean(process.env.VITEST);
 export default defineConfig({
     build: {
         outDir: 'src/main/resources/javascript/apps',
+        // The federation plugin writes source maps and build manifests to this folder. The Maven
+        // build keeps them out of the jar, and its verify phase checks the jar.
         emptyOutDir: true
     },
     plugins: isVitest ? [] : [
@@ -20,7 +22,9 @@ export default defineConfig({
         sbom({
             specVersion: '1.4',
             rootComponentType: 'library',
-            outDir: 'bom'
+            // The Maven build copies this file to target/ for the SBOM job, and keeps it out of the jar.
+            outDir: 'bom',
+            includeWellKnown: false
         })
     ],
     test: {

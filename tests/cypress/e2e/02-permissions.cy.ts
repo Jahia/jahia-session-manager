@@ -7,6 +7,7 @@ import {
     newPassword,
     ROLE_NAME,
     ROOT_USERNAME,
+    securityEventWith,
     Session,
     SESSIONS,
     sessionsOf,
@@ -90,6 +91,22 @@ describe('Session manager: permissions', () => {
             });
         });
 
+        it('posts a security event for a request whose value is not a session reference', () => {
+            // The event gives the size of the value, so each run sends a value of another size.
+            const malformedRef = 'x'.repeat(40 + (Date.now() % 900));
+            cy.apolloClient({username: ALLOWED, password: PASSWORD});
+            cy.apollo({
+                mutation: TERMINATE_SESSION,
+                variables: {ref: malformedRef},
+                errorPolicy: 'all'
+            }).then(result => {
+                expect(messagesOf(result)).to.contain('The session reference is not valid');
+            });
+            securityEventWith(ALLOWED, ['SESSION_TERMINATED',
+                'outcome="failure"',
+                `detail="the session reference is not valid: ${malformedRef.length} characters"`]);
+        });
+
         it('refuses the list to a user without the permission', () => {
             cy.apolloClient({username: DENIED, password: PASSWORD});
             cy.apollo({query: SESSIONS, fetchPolicy: 'no-cache', errorPolicy: 'all'}).then(expectDenied);
@@ -112,6 +129,15 @@ describe('Session manager: permissions', () => {
                         variables: {userKey: session.userKey},
                         errorPolicy: 'all'
                     }).then(expectDenied);
+                    // Each refused action leaves one security event that names the caller and the target.
+                    securityEventWith(DENIED, ['SESSION_TERMINATED',
+                        `sessionRef="${session.ref}"`,
+                        'outcome="failure"',
+                        'detail="the platform refused the caller']);
+                    securityEventWith(DENIED, ['USER_SESSIONS_TERMINATED',
+                        `path="${session.userKey}"`,
+                        'outcome="failure"',
+                        'detail="the platform refused the caller']);
                 });
                 isSignedIn(victim.cookies).should('eq', true);
             });

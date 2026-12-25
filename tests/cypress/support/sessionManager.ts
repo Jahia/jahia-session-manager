@@ -243,6 +243,34 @@ export const userNodeTimesOf = (username: string): Cypress.Chainable<UserNodeTim
         return JSON.parse(result as string) as UserNodeTimesByWorkspace;
     });
 
+/**
+ * The lines that the module wrote in the Jahia log for the security events of one actor, the most
+ * recent last. A Groovy script reads the log through the provisioning API.
+ */
+export const securityEventsOf = (actor: string): Cypress.Chainable<string[]> =>
+    cy.executeGroovy('groovy/readSecurityEvents.groovy', {ACTOR_NAME: actor}).then((result: unknown) => {
+        expect(result, 'result of the Groovy script').to.be.a('string');
+        const parsed = JSON.parse(result as string) as {found: boolean, lines: string[]};
+        expect(parsed.found, 'the Jahia log file').to.eq(true);
+        return parsed.lines;
+    });
+
+/**
+ * Waits for a security event of one actor whose log line holds every given text, and yields
+ * that line. The module writes the line before it answers, and the log can flush it a moment later.
+ */
+export const securityEventWith = (actor: string, texts: string[], attempts = 10): Cypress.Chainable<string> =>
+    securityEventsOf(actor).then(lines => {
+        const line = lines.find(candidate => texts.every(text => candidate.includes(text)));
+        if (line !== undefined || attempts <= 1) {
+            expect(line, `security event of ${actor} with ${texts.join(', ')}`).to.not.be.undefined;
+            return cy.wrap(line as string);
+        }
+
+        // eslint-disable-next-line cypress/no-unnecessary-waiting
+        return cy.wait(500).then(() => securityEventWith(actor, texts, attempts - 1));
+    });
+
 /** Checks that a value is a time in milliseconds, and yields it as a number. */
 export const timeOf = (value: string, name: string): number => {
     expect(value, name).to.match(/^\d+$/);

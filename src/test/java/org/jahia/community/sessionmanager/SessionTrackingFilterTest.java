@@ -267,9 +267,10 @@ public class SessionTrackingFilterTest {
     }
 
     @Test
-    public void runsAfterTheSessionFiltersAndBeforeTheSignInOnEveryUrl() {
-        // distributed-sessions wraps the session at -5.5, and the Jahia core signs the user in at -1.
-        assertThat(filter.getOrder()).isGreaterThan(-5.5f).isLessThan(-1f);
+    public void runsAfterTheSessionFiltersAndBeforeEveryFilterThatReadsTheUserOnEveryUrl() {
+        // distributed-sessions wraps the session at -5.5. The Jahia core has filters at -4, checks the
+        // access to the URLs of the platform at -3, and signs the user in at -1.
+        assertThat(filter.getOrder()).isGreaterThan(-4f).isLessThan(-3f);
         assertThat(filter.isMatchAllUrls()).isTrue();
         assertThatCode(filter::destroy).doesNotThrowAnyException();
     }

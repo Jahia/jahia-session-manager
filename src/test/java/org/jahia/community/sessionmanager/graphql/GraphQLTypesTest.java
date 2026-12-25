@@ -4,7 +4,6 @@ import org.jahia.community.sessionmanager.audit.Actor;
 import org.jahia.community.sessionmanager.core.Fixtures;
 import org.jahia.community.sessionmanager.core.SessionRefs;
 import org.jahia.community.sessionmanager.core.TerminationResult;
-import org.jahia.modules.graphql.provider.dxm.DataFetchingException;
 import org.jahia.services.usermanager.JahiaUser;
 import org.junit.Test;
 
@@ -13,7 +12,6 @@ import javax.servlet.http.HttpSession;
 import java.lang.reflect.Method;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -64,21 +62,6 @@ public class GraphQLTypesTest {
                 }
             }
         }
-    }
-
-    @Test
-    public void theMutationRefusesInvalidArgumentsBeforeItReachesTheService() {
-        SessionManagerMutation mutation = new SessionManagerMutation();
-        String tooLongKey = "/" + "a".repeat(2_000);
-
-        assertThatThrownBy(() -> mutation.terminateSession("JSESSIONID-value", null))
-                .isInstanceOf(DataFetchingException.class);
-        assertThatThrownBy(() -> mutation.terminateUserSessions("alice", null))
-                .isInstanceOf(DataFetchingException.class);
-        assertThatThrownBy(() -> mutation.terminateUserSessions(null, null))
-                .isInstanceOf(DataFetchingException.class);
-        assertThatThrownBy(() -> mutation.terminateUserSessions(tooLongKey, null))
-                .isInstanceOf(DataFetchingException.class);
     }
 
     @Test

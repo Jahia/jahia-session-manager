@@ -45,6 +45,14 @@ public class SessionManager {
     private static final String DETAIL_AT_REQUEST = "at the request of another cluster node";
     private static final String DETAIL_ROOT_ONLY = "only root can end a session of root";
     private static final String DETAIL_ROOT_UNKNOWN = "the module could not check whether the user is root";
+    private static final String DETAIL_NO_PERMISSION = "the caller does not hold the permission";
+    /** The events that one caller without the permission gets in a window. */
+    static final int REFUSALS_PER_CALLER = 5;
+    /** The events that all the callers without the permission get in a window. */
+    static final int REFUSALS_IN_TOTAL = 60;
+    static final long REFUSAL_WINDOW_MS = 60_000L;
+    /** The callers that a window counts one by one. */
+    static final int REFUSAL_CALLERS = 256;
     /** The user is {@code root}, and the administrator is not. */
     private static final Refusal ROOT_ONLY = new Refusal(Status.FORBIDDEN, DETAIL_ROOT_ONLY);
     /** A fault, and not a rule: the status must not tell the administrator that the user is {@code root}. */
@@ -64,6 +72,8 @@ public class SessionManager {
     private final String node;
     private final RevokedSessions revoked = new RevokedSessions();
     private final LogThrottle fullWarning = new LogThrottle(FULL_WARNING_INTERVAL_MS);
+    private final EventBudget refusals = new EventBudget(REFUSALS_PER_CALLER, REFUSALS_IN_TOTAL, REFUSAL_WINDOW_MS,
+            REFUSAL_CALLERS);
 
     @SuppressWarnings("java:S107") // One collaborator for each responsibility: a holder object would hide them.
     public SessionManager(LocalSessionRegistry registry, SessionEnder ender, Supplier<ClusterChannel> channel,
@@ -189,6 +199,44 @@ public class SessionManager {
         auditUser(actor, false, user, known.size(), status == Status.TERMINATED ? OUTCOME_SUCCESS : OUTCOME_FAILURE,
                 userDetail(marked, told, allEnded));
         return new TerminationResult(status, known.size());
+    }
+
+    /**
+     * Posts the event of a request that ends nothing because its value has no valid form. The
+     * event gives the cause and not the value.
+     */
+    public void auditInvalidRequest(Action action, Actor actor, String detail) {
+        Map<String, String> event = baseEvent(actor, false);
+        event.put(AuditPublisher.OUTCOME, OUTCOME_FAILURE);
+        event.put(AuditPublisher.DETAIL, detail);
+        audit.post(action.eventType, event);
+    }
+
+    /**
+     * Posts the event of a request that the platform refuses because the caller does not hold the
+     * permission of the module. One caller gets {@value #REFUSALS_PER_CALLER} such events in a
+     * minute, and all the callers get {@value #REFUSALS_IN_TOTAL}: the last event says so.
+     *
+     * @param target the session reference or the user key of the request. The event holds it only
+     *               when it has a valid form.
+     */
+    public void auditDeniedRequest(Action action, Actor actor, String target) {
+        EventBudget.Grant grant = refusals.acquire(actor.name() + '|' + actor.sourceIp(), clock.getAsLong());
+        if (grant == EventBudget.Grant.NONE) {
+            return;
+        }
+        Map<String, String> event = baseEvent(actor, false);
+        if (action.accepts(target)) {
+            event.put(action.targetProperty, target);
+        }
+        event.put(AuditPublisher.OUTCOME, OUTCOME_FAILURE);
+        event.put(AuditPublisher.DETAIL, DETAIL_NO_PERMISSION + switch (grant) {
+            case LAST_OF_CALLER -> "; the module posts no other refusal of this caller for up to one minute";
+            case LAST_OF_ALL -> "; the module posts no other refusal of a caller without the permission for up to "
+                    + "one minute";
+            default -> "";
+        });
+        audit.post(action.eventType, event);
     }
 
     /** Handles a request that a node sent to the cluster. This node may be the sender. */
@@ -518,6 +566,24 @@ public class SessionManager {
     private static void putIfKnown(Map<String, String> event, String property, String value) {
         if (value != null && !value.isEmpty()) {
             event.put(property, value);
+        }
+    }
+
+    /** What an administrator can ask for. */
+    public enum Action {
+        END_SESSION(AuditPublisher.SESSION_TERMINATED, AuditPublisher.SESSION_REF),
+        END_USER_SESSIONS(AuditPublisher.USER_SESSIONS_TERMINATED, AuditPublisher.PATH);
+
+        private final String eventType;
+        private final String targetProperty;
+
+        Action(String eventType, String targetProperty) {
+            this.eventType = eventType;
+            this.targetProperty = targetProperty;
+        }
+
+        private boolean accepts(String target) {
+            return this == END_SESSION ? SessionRefs.isRef(target) : UserKeys.isUserKey(target);
         }
     }
 

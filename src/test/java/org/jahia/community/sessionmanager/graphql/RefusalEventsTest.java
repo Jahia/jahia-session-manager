@@ -41,7 +41,8 @@ public class RefusalEventsTest {
     private static DataFetchingEnvironment environment(String parentType, String field) {
         DataFetchingEnvironment environment = mock(DataFetchingEnvironment.class);
         when(environment.getParentType()).thenReturn(GraphQLObjectType.newObject().name(parentType).build());
-        when(environment.getField()).thenReturn(new graphql.language.Field(field));
+        when(environment.getFieldDefinition())
+                .thenReturn(GraphQLFieldDefinition.newFieldDefinition().name(field).type(GraphQLString).build());
         return environment;
     }
 
@@ -61,7 +62,6 @@ public class RefusalEventsTest {
     private DataFetcher<?> wrap(DataFetcher<?> fetcher, DataFetchingEnvironment environment) {
         InstrumentationFieldFetchParameters parameters = mock(InstrumentationFieldFetchParameters.class);
         when(parameters.getEnvironment()).thenReturn(environment);
-        when(parameters.getField()).thenReturn(GraphQLFieldDefinition.newFieldDefinition().name("f").type(GraphQLString).build());
         return recorder.instrumentDataFetcher(fetcher, parameters, null);
     }
 

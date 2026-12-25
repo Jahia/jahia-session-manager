@@ -45,11 +45,15 @@ public class SessionManager {
     private static final String DETAIL_AT_REQUEST = "at the request of another cluster node";
     private static final String DETAIL_ROOT_ONLY = "only root can end a session of root";
     private static final String DETAIL_ROOT_UNKNOWN = "the module could not check whether the user is root";
-    private static final String DETAIL_NO_PERMISSION = "the caller does not hold the permission";
-    /** The events that one caller without the permission gets in a window. */
+    private static final String DETAIL_CALLER_REFUSED = "the platform refused the caller";
+    /** The name of the user of a request with no signed-in user. */
+    private static final String GUEST = "guest";
+    /** The events that one refused caller gets in a window. */
     static final int REFUSALS_PER_CALLER = 5;
-    /** The events that all the callers without the permission get in a window. */
-    static final int REFUSALS_IN_TOTAL = 60;
+    /** The events that all the refused callers who are signed in get in a window. */
+    static final int REFUSALS_OF_USERS = 60;
+    /** The events that all the refused callers who are not signed in get in a window. */
+    static final int REFUSALS_OF_GUESTS = 30;
     static final long REFUSAL_WINDOW_MS = 60_000L;
     /** The callers that a window counts one by one. */
     static final int REFUSAL_CALLERS = 256;
@@ -72,8 +76,11 @@ public class SessionManager {
     private final String node;
     private final RevokedSessions revoked = new RevokedSessions();
     private final LogThrottle fullWarning = new LogThrottle(FULL_WARNING_INTERVAL_MS);
-    private final EventBudget refusals = new EventBudget(REFUSALS_PER_CALLER, REFUSALS_IN_TOTAL, REFUSAL_WINDOW_MS,
-            REFUSAL_CALLERS);
+    /** Two budgets, so that the callers who are not signed in cannot use the events of the users. */
+    private final EventBudget userRefusals = new EventBudget(REFUSALS_PER_CALLER, REFUSALS_OF_USERS,
+            REFUSAL_WINDOW_MS, REFUSAL_CALLERS);
+    private final EventBudget guestRefusals = new EventBudget(REFUSALS_PER_CALLER, REFUSALS_OF_GUESTS,
+            REFUSAL_WINDOW_MS, REFUSAL_CALLERS);
 
     @SuppressWarnings("java:S107") // One collaborator for each responsibility: a holder object would hide them.
     public SessionManager(LocalSessionRegistry registry, SessionEnder ender, Supplier<ClusterChannel> channel,
@@ -213,29 +220,40 @@ public class SessionManager {
     }
 
     /**
-     * Posts the event of a request that the platform refuses because the caller does not hold the
-     * permission of the module. One caller gets {@value #REFUSALS_PER_CALLER} such events in a
-     * minute, and all the callers get {@value #REFUSALS_IN_TOTAL}: the last event says so.
+     * Posts the event of a request that the platform refuses before it calls the module: the
+     * caller does not hold the permission of the module, or the API scope of the request does not
+     * give the module. A signed-in user gets {@value #REFUSALS_PER_CALLER} such events in a minute,
+     * and so does an address with no signed-in user. All the users together get
+     * {@value #REFUSALS_OF_USERS}, and all the addresses {@value #REFUSALS_OF_GUESTS}. The last
+     * event says so, and the next event gives the number of refusals that the module did not post.
      *
      * @param target the session reference or the user key of the request. The event holds it only
-     *               when it has a valid form.
+     *               when it is a session reference or the path of a user.
      */
     public void auditDeniedRequest(Action action, Actor actor, String target) {
-        EventBudget.Grant grant = refusals.acquire(actor.name() + '|' + actor.sourceIp(), clock.getAsLong());
-        if (grant == EventBudget.Grant.NONE) {
+        boolean guest = actor.name() == null || actor.name().isEmpty() || GUEST.equals(actor.name());
+        // A user is one caller from every address. Without a user, the address is the caller.
+        String caller = guest ? String.valueOf(actor.sourceIp()) : String.valueOf(actor.path()) + '|' + actor.name();
+        EventBudget.Answer answer = (guest ? guestRefusals : userRefusals).acquire(caller, clock.getAsLong());
+        if (answer.grant() == EventBudget.Grant.NONE) {
             return;
         }
         Map<String, String> event = baseEvent(actor, false);
-        if (action.accepts(target)) {
+        if (action.acceptsFromRefusedCaller(target)) {
             event.put(action.targetProperty, target);
         }
+        StringBuilder detail = new StringBuilder(DETAIL_CALLER_REFUSED);
+        if (answer.refusedBefore() > 0) {
+            detail.append("; the module did not post ").append(answer.refusedBefore()).append(" earlier refusals");
+        }
+        if (answer.grant() == EventBudget.Grant.LAST_OF_CALLER) {
+            detail.append("; the module posts no other refusal of this caller for up to one minute");
+        } else if (answer.grant() == EventBudget.Grant.LAST_OF_ALL) {
+            detail.append("; the module posts no other refusal of ").append(guest ? "a caller who is not signed in"
+                    : "a signed-in caller").append(" for up to one minute");
+        }
         event.put(AuditPublisher.OUTCOME, OUTCOME_FAILURE);
-        event.put(AuditPublisher.DETAIL, DETAIL_NO_PERMISSION + switch (grant) {
-            case LAST_OF_CALLER -> "; the module posts no other refusal of this caller for up to one minute";
-            case LAST_OF_ALL -> "; the module posts no other refusal of a caller without the permission for up to "
-                    + "one minute";
-            default -> "";
-        });
+        event.put(AuditPublisher.DETAIL, detail.toString());
         audit.post(action.eventType, event);
     }
 
@@ -582,8 +600,8 @@ public class SessionManager {
             this.targetProperty = targetProperty;
         }
 
-        private boolean accepts(String target) {
-            return this == END_SESSION ? SessionRefs.isRef(target) : UserKeys.isUserKey(target);
+        private boolean acceptsFromRefusedCaller(String target) {
+            return this == END_SESSION ? SessionRefs.isRef(target) : UserKeys.isUserPath(target);
         }
     }
 

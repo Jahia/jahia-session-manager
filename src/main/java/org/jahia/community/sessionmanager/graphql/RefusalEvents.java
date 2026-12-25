@@ -25,9 +25,10 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Posts the event of a request to end sessions that the platform refuses for a caller without
- * the permission of the module. The platform takes that decision before it calls the module, so
- * the module reads it from the GraphQL execution. Every other field keeps its data fetcher.
+ * Posts the event of a request to end sessions that the platform refuses: the caller does not
+ * hold the permission of the module, or the API scope of the request does not give the module.
+ * The platform takes that decision before it calls the module, so the module reads it from the
+ * GraphQL execution. Every other field keeps its data fetcher.
  */
 @Component(service = JahiaInstrumentation.class, immediate = true)
 public class RefusalEvents implements JahiaInstrumentation {
@@ -73,7 +74,7 @@ public class RefusalEvents implements JahiaInstrumentation {
                                                     InstrumentationState state) {
             DataFetchingEnvironment environment = parameters.getEnvironment();
             String type = environment.getParentType() instanceof GraphQLNamedType named ? named.getName() : null;
-            String field = environment.getField().getName();
+            String field = environment.getFieldDefinition().getName();
             boolean entry = ROOT_MUTATION_TYPE.equals(type) && SessionManagerMutationExtension.FIELD.equals(field);
             if (!entry && !SessionManagerMutation.TYPE.equals(type)) {
                 return dataFetcher;
@@ -101,7 +102,7 @@ public class RefusalEvents implements JahiaInstrumentation {
                         post(sessionManager, caller, selected.getName(), selected.getArguments());
                     }
                 } else {
-                    post(sessionManager, caller, environment.getField().getName(), environment.getArguments());
+                    post(sessionManager, caller, environment.getFieldDefinition().getName(), environment.getArguments());
                 }
             } catch (RuntimeException | LinkageError e) {
                 LOGGER.warn("Cannot post the event of a refused request to end sessions: {}", e.getClass().getName());

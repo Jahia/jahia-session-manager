@@ -213,8 +213,8 @@ The user agent comes from the client, so it is a hint and not a proof.
   from the shared store.
 
 Each node also keeps the reference of an ended session, with the creation time of that session.
-The servlet filter invalidates a session with that reference before the request runs. This check
-covers two cases: a request that was in progress when the session ended, and a node that did not
+The servlet filter invalidates a session with that reference before the request runs, and before
+the Jahia core reads the user of the session. This check covers two cases: a request that was in progress when the session ended, and a node that did not
 record the session yet.
 
 The filter compares the creation time of the session with the creation time that the node kept. A
@@ -252,9 +252,13 @@ then work again.
 When the response is already committed, the filter cannot send the status 503. It stops the
 request, and it writes a warning in the log.
 
-The servlet filter has the order -1.5. It runs after the session filters of `distributed-sessions`
-and before the filter of the Jahia core that signs the user in. A request with an ended session
-therefore runs as the guest user.
+The servlet filter has the order -3.5. It runs after the session filters of `distributed-sessions`,
+and before each filter of the Jahia core that reads the user of a session:
+
+- the filter that checks the access to the URLs of the platform, such as the tools, at the order -3;
+- the filter that signs the user in, at the order -1.
+
+A request with an ended session therefore runs as the guest user on every URL.
 
 ### The end of all the sessions of a user
 
@@ -342,8 +346,31 @@ add a property, start a line or change the order of the text on a screen.
 
 | Event type | When |
 |---|---|
-| `SESSION_TERMINATED` | An administrator ends one session, or asks for a session that does not exist or that the module refuses. |
-| `USER_SESSIONS_TERMINATED` | An administrator ends all the sessions of a user, or names a user that does not exist or that the module refuses. |
+| `SESSION_TERMINATED` | An administrator ends one session, or asks for a session that does not exist or that the module refuses. A request to end one session is refused. |
+| `USER_SESSIONS_TERMINATED` | An administrator ends all the sessions of a user, or names a user that does not exist or that the module refuses. A request to end the sessions of a user is refused. |
+
+### Refused requests
+
+Each request to end sessions posts an event, also when it ends nothing. The outcome is then
+`failure`, and the detail gives the cause:
+
+| Cause | Detail | Target in the event |
+|---|---|---|
+| No session has the reference, or no user has the key. | `no session has this reference`, or `no user has this key` | `sessionRef`, or `path` |
+| The user is `root` and the administrator is not, or the module could not check the user. | `only root can end a session of root`, or `the module could not check whether the user is root` | `target`, `path`, and `sessionRef` for one session |
+| The value is not a session reference or a user key. | `the session reference is not valid: <size>`, or `the user key is not valid: <size>` | None. The event gives the size of the value, and not the value. |
+| The caller does not hold the permission of the module. | `the caller does not hold the permission` | `sessionRef` or `path`, when the value has a valid form |
+
+For a caller without the permission, `actor` is the caller, and it is `guest` for a caller who is
+not signed in. The platform refuses such a request before it calls the module, and the module
+posts one event for each action of the request.
+
+The module limits these events, so that refused requests cannot fill the log. One caller, with
+one name and one address, gets 5 such events in a minute. All the callers together get 60. The
+detail of the last event states that the module posts no other refusal for up to one minute.
+
+When the session manager is not started, the module posts no event. It writes a line in the Jahia
+log, at the `WARN` level, with the name and the address of the caller.
 
 When another node holds the session, the module posts two `SESSION_TERMINATED` events:
 
@@ -384,11 +411,11 @@ Every property is a string. A property with no value is absent.
 
 | Property | Content |
 |---|---|
-| `actor` | The name of the administrator. |
+| `actor` | The name of the administrator. For a refused request, the name of the caller. |
 | `actorPath` | The JCR path of the administrator. It tells apart two users with the same name. |
 | `effectiveUser` | The account that an elevated request runs as. It is absent when the request has no elevation. |
 | `relayed` | `true` when the node acted on a cluster message, and not on a request. `actor` and `actorPath` then come from the message, or they are absent. |
-| `sourceIp` | The address of the administrator. |
+| `sourceIp` | The address of the administrator, or of the caller of a refused request. |
 | `target` | The name of the user whose sessions end. |
 | `path` | The JCR path of that user. |
 | `sessionRef` | The reference of the session, for `SESSION_TERMINATED` only. |
@@ -426,7 +453,21 @@ JAVA_HOME=/path/to/jdk-17 mvn clean install
 ```
 
 The build installs Node.js and Yarn in the project folder, and it builds the administration page
-with Vite. These commands run the checks of the page alone:
+with Vite.
+
+The jar holds the files that the server serves. The build keeps the other files of the Vite build
+out of it: the source maps, the SBOM and the build manifests. It also removes the manifest header
+`Jahia-Source-Folders`, which holds the path of the build folder. The `verify` phase fails when the
+jar holds one of these. The build copies the SBOM of the page to `target/javascript-bom.json`.
+
+Jahia uses the header `Jahia-Source-Folders` to reload the sources of a module on a development
+server. The profile `source-folders` keeps the header, for a local build only:
+
+```bash
+JAVA_HOME=/path/to/jdk-17 mvn clean install -Psource-folders
+```
+
+These commands run the checks of the page alone:
 
 ```bash
 yarn install

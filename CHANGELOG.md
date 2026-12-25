@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Security events for refused requests.** A request to end sessions posts an event when its
+  value is not a session reference or a user key. It also posts one when the caller does not hold
+  the permission of the module. For callers without the permission, the module posts at most 5
+  events in a minute for one caller, and 60 for all of them. The README lists each case.
+
+### Changed
+
+- **The servlet filter has the order -3.5.** It runs before each filter of the Jahia core that
+  reads the user of a session. A request with an ended session runs as the guest user on every URL.
+- **The jar holds the files that the server serves.** The source maps, the SBOM and the manifests
+  of the Vite build stay out of it, and its manifest has no `Jahia-Source-Folders` header. The
+  profile `source-folders` keeps that header for a development server.
+
 ## [1.0.0] - 2026-12-24
 
 First release. It requires Jahia 8.2.3.11 or later, with `graphql-dxm-provider` and `app-shell`

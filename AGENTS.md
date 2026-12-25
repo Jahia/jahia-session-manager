@@ -72,7 +72,12 @@ docker cp "cypress:/home/jahians/results" .
 - Keep the first line of that file: `# default configuration - won't be overridden`.
 - Only `root` ends a session of `root`. When the module cannot check the user, it ends nothing.
 - Apply the `root` rule in the service, not only in the GraphQL API.
-- Post an audit event for every request to end sessions, also when the request fails.
+- Post an audit event for every request to end sessions, also when the request fails. The platform
+  refuses a caller without the permission before it calls the module: `graphql/RefusalEvents` posts
+  that event. Never put a value that has no valid form in an event.
+- Keep the order of the servlet filter under the order of every core filter that reads the user of
+  a session.
+- Keep the files of the front-end build out of the jar: the `verify` phase checks the jar.
 - Quote and escape each value in the log line. Remove the control and format characters.
 - Parse cluster messages strictly. Never log the text of a message.
 - A fault of the module must not stop a request. The one exception is an ended session that the

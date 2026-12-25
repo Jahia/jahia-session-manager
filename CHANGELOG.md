@@ -10,9 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Security events for refused requests.** A request to end sessions posts an event when its
-  value is not a session reference or a user key. It also posts one when the caller does not hold
-  the permission of the module. For callers without the permission, the module posts at most 5
-  events in a minute for one caller, and 60 for all of them. The README lists each case.
+  value is not a session reference or a user key. It also posts one when the platform refuses the
+  caller, for example a caller who does not hold the permission of the module. The module limits
+  the events of refused callers to 5 in a minute for one caller. The README lists each case and
+  each limit.
 
 ### Changed
 

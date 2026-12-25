@@ -359,15 +359,23 @@ Each request to end sessions posts an event, also when it ends nothing. The outc
 | No session has the reference, or no user has the key. | `no session has this reference`, or `no user has this key` | `sessionRef`, or `path` |
 | The user is `root` and the administrator is not, or the module could not check the user. | `only root can end a session of root`, or `the module could not check whether the user is root` | `target`, `path`, and `sessionRef` for one session |
 | The value is not a session reference or a user key. | `the session reference is not valid: <size>`, or `the user key is not valid: <size>` | None. The event gives the size of the value, and not the value. |
-| The caller does not hold the permission of the module. | `the caller does not hold the permission` | `sessionRef` or `path`, when the value has a valid form |
+| The platform refuses the caller. | `the platform refused the caller` | `sessionRef` when the value is a session reference, or `path` when the value is the path of a user |
 
-For a caller without the permission, `actor` is the caller, and it is `guest` for a caller who is
-not signed in. The platform refuses such a request before it calls the module, and the module
-posts one event for each action of the request.
+The platform refuses a caller who does not hold the permission of the module. It also refuses a
+request whose API scope does not give the module. The platform takes that decision before it calls
+the module, and the module posts one event for each action of the request. In the event, `actor`
+is the caller, and it is `guest` for a caller who is not signed in.
 
-The module limits these events, so that refused requests cannot fill the log. One caller, with
-one name and one address, gets 5 such events in a minute. All the callers together get 60. The
-detail of the last event states that the module posts no other refusal for up to one minute.
+The module limits these events, so that refused requests cannot fill the log:
+
+| Caller | Events in a minute for one caller | Events in a minute for all the callers |
+|---|---|---|
+| A signed-in user, from every address | 5 | 60 |
+| An address with no signed-in user | 5 | 30 |
+
+The two groups have separate limits, so the requests of one group do not hide the requests of the
+other. The detail of the last event states that the module posts no other refusal for up to one
+minute. The detail of the next event gives the number of refusals that the module did not post.
 
 When the session manager is not started, the module posts no event. It writes a line in the Jahia
 log, at the `WARN` level, with the name and the address of the caller.

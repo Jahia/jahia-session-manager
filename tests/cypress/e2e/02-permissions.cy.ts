@@ -92,17 +92,19 @@ describe('Session manager: permissions', () => {
         });
 
         it('posts a security event for a request whose value is not a session reference', () => {
+            // The event gives the size of the value, so each run sends a value of another size.
+            const malformedRef = 'x'.repeat(40 + (Date.now() % 900));
             cy.apolloClient({username: ALLOWED, password: PASSWORD});
             cy.apollo({
                 mutation: TERMINATE_SESSION,
-                variables: {ref: 'not-a-session-reference'},
+                variables: {ref: malformedRef},
                 errorPolicy: 'all'
             }).then(result => {
                 expect(messagesOf(result)).to.contain('The session reference is not valid');
             });
             securityEventWith(ALLOWED, ['SESSION_TERMINATED',
                 'outcome="failure"',
-                'detail="the session reference is not valid: 23 characters"']);
+                `detail="the session reference is not valid: ${malformedRef.length} characters"`]);
         });
 
         it('refuses the list to a user without the permission', () => {
@@ -131,11 +133,11 @@ describe('Session manager: permissions', () => {
                     securityEventWith(DENIED, ['SESSION_TERMINATED',
                         `sessionRef="${session.ref}"`,
                         'outcome="failure"',
-                        'detail="the caller does not hold the permission']);
+                        'detail="the platform refused the caller']);
                     securityEventWith(DENIED, ['USER_SESSIONS_TERMINATED',
                         `path="${session.userKey}"`,
                         'outcome="failure"',
-                        'detail="the caller does not hold the permission']);
+                        'detail="the platform refused the caller']);
                 });
                 isSignedIn(victim.cookies).should('eq', true);
             });

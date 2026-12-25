@@ -9,7 +9,10 @@ const isVitest = Boolean(process.env.VITEST);
 export default defineConfig({
     build: {
         outDir: 'src/main/resources/javascript/apps',
-        emptyOutDir: true
+        emptyOutDir: true,
+        // The jar holds what the server serves, and no file of the build itself.
+        sourcemap: false,
+        manifest: false
     },
     plugins: isVitest ? [] : [
         jahiaFederationPlugin({
@@ -20,7 +23,9 @@ export default defineConfig({
         sbom({
             specVersion: '1.4',
             rootComponentType: 'library',
-            outDir: 'bom'
+            // The Maven build copies this file to target/ for the SBOM job, and keeps it out of the jar.
+            outDir: 'bom',
+            includeWellKnown: false
         })
     ],
     test: {
